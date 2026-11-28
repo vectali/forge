@@ -32,7 +32,7 @@ const api = await getApiNav(Astro, { collection: 'api', href });
 if (!api) throw new Error(`No API sidebar for ${href}`);
 ---
 
-<BaseLayout title={title} description={description} markdownUrl={markdownUrl} collection="api">
+<BaseLayout title={title} description={description} markdownUrl={markdownUrl} collection="tooling">
   <Header showSidebar />
   <ApiLayout nav={api.nav} version={api.version}>
     <div data-pagefind-ignore class="max-w-(--api-header-measure)">
