@@ -12,6 +12,7 @@ import { ApiLayout } from '@/components/ui/api-layout';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { PageActions } from '@/components/ui/page-actions';
 import { getApiNav, type Breadcrumb } from '@cloudflare/nimbus-docs/runtime';
+import { metaDescription } from '@/page-meta';
 
 interface Props {
   title: string;
@@ -32,7 +33,7 @@ const api = await getApiNav(Astro, { collection: 'api', href });
 if (!api) throw new Error(`No API sidebar for ${href}`);
 ---
 
-<BaseLayout title={title} description={description} markdownUrl={markdownUrl} collection="api">
+<BaseLayout title={title} description={description && metaDescription(description)} markdownUrl={markdownUrl} collection="api">
   <Header showSidebar />
   <ApiLayout nav={api.nav} version={api.version}>
     <div data-pagefind-ignore class="max-w-(--api-header-measure)">

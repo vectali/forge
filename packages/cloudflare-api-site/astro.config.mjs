@@ -43,7 +43,8 @@ function prepareSpec(source) {
 const nimbusConfig = defineNimbusConfig({
   site,
   title: 'Cloudflare API',
-  description: 'API reference generated from the Cloudflare OpenAPI spec by Forge.',
+  description:
+    'Reference for every Cloudflare API endpoint: parameters, request and response schemas, permissions and code samples.',
   locale: 'en',
   github: null,
   search: false,
