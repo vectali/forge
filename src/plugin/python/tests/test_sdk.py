@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import FrozenInstanceError, is_dataclass
 from email import policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 HERE = Path(__file__).resolve().parent
 BINARY = b"\x00\xff\xfe\r\n<svg>\x00"
-PET = {"id": 9007199254740993, "name": None, "status": "available"}
+PET = {"id": 9007199254740993, "name": None, "status": "adopted"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -51,15 +52,22 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/fail":
             if self.headers.get("X-Test") == "invalid-json":
                 self.send(200, b"broken", "application/json", X_Request_Id="bad")
+            elif self.headers.get("X-Test") == "wrong-schema":
+                self.json(200, {"unexpected": True})
             else:
                 self.json(
                     429, {"message": "slow down"}, Retry_After="3", X_Request_Id="r1"
                 )
         elif path == "/redirect":
             self.send(307, b"redirect", Location="/v1/health")
+        elif path == "/pets":
+            if self.headers.get("X-Test") == "partial":
+                self.json(206, {"dog": PET})
+            else:
+                self.json(200, [PET])
         elif path.endswith("/attachments"):
             if self.command == "POST":
-                self.json(201, {"id": 42})
+                self.json(201, {"id": 42, "kind": "stored", "futureField": 1})
             else:
                 format = parse_qs(target.query)["format"][0]
                 content_types = {
@@ -68,13 +76,19 @@ class Handler(BaseHTTPRequestHandler):
                     "raw": "application/octet-stream",
                 }
                 if format == "json":
-                    self.json(200, {"url": "https://example.test/a"})
+                    self.json(200, {"url": "https://example.test/a", "kind": "remote", "id": 42})
                 else:
                     self.send(
                         200, BINARY, content_types[format], X_Request_Id="download"
                     )
         else:
-            self.json(200, {**PET, "extra-wire-property": True})
+            self.json(200, {
+                **PET,
+                "extra-wire-property": True,
+                "tag-code": 123,
+                "parent": {**PET, "name": "Parent", "futureField": 1},
+                "litterMates": [{**PET, "name": "Sibling", "futureField": 2}],
+            })
 
     do_GET = dispatch
     do_POST = dispatch
@@ -121,16 +135,33 @@ class SDKTest(unittest.TestCase):
         self.server.requests.clear()
 
     def test_json_path_query_and_headers(self):
+        models = self.sdk.models
         result = self.client.pets.update(
             pet_id="dog/a b?",
-            body={"name": None, "status": "available", "display-name": "Fluffy"},
+            body=models.PetInput(
+                name=None, status="available", display_name="Fluffy", code_note=None,
+                class_="mammal", from_="shelter", from_dict_2="original value",
+                parent=models.PetInput(name="Parent", status="pending"),
+                litter_mates=[models.PetInput(name="Sibling", status="available")],
+            ),
             is_active=False,
             filter=["a,b", "c&d"],
             limit=[1, 2],
             idempotency_key="key-1",
             headers={"X-Test": "extra"},
         )
-        self.assertEqual(result, {**PET, "extra-wire-property": True})
+        self.assertIsInstance(result, models.Pet)
+        self.assertEqual(result.id, PET["id"])
+        self.assertIsNone(result.name)
+        self.assertIsNone(result.display_name)
+        self.assertEqual(result.status, "adopted")
+        self.assertEqual(result.tag_code, 123)
+        self.assertEqual(result.parent.name, "Parent")
+        self.assertEqual(result.litter_mates[0].name, "Sibling")
+        wire = result.to_dict()
+        self.assertNotIn("extra-wire-property", wire)
+        self.assertNotIn("futureField", wire["parent"])
+        self.assertNotIn("futureField", wire["litterMates"][0])
         verb, target, headers, body = self.server.requests[0]
         self.assertEqual(verb, "PATCH")
         self.assertEqual(target.path, "/v1/pets/dog%2Fa%20b%3F")
@@ -144,25 +175,47 @@ class SDKTest(unittest.TestCase):
         self.assertEqual(headers["Content-Type"], "application/json")
         self.assertEqual(
             json.loads(body),
-            {"name": None, "status": "available", "display-name": "Fluffy"},
+            {
+                "name": None, "status": "available", "display-name": "Fluffy", "codeNote": None,
+                "class": "mammal", "from": "shelter", "fromDict": "original value",
+                "parent": {"name": "Parent", "status": "pending"},
+                "litterMates": [{"name": "Sibling", "status": "available"}],
+            },
         )
 
+    def test_collection_responses_by_status(self):
+        pets = self.client.pets.list()
+        self.assertEqual(pets[0].id, PET["id"])
+        pets_by_name = self.client.pets.list(headers={"X-Test": "partial"})
+        self.assertEqual(pets_by_name["dog"].status, "adopted")
+
+    def test_dot_segment_path(self):
+        for value, escaped in [(".", "%2E"), ("..", "%2E%2E")]:
+            self.client.pets.attachments.download(pet_id=value, format="svg")
+            self.assertEqual(
+                self.server.requests[-1][1].path, f"/v1/pets/{escaped}/attachments"
+            )
+
     def test_multipart(self):
+        models = self.sdk.models
         stream = io.BytesIO(b"skip" + BINARY)
         stream.seek(4)
         result = self.client.pets.attachments.upload(
             pet_id="pet",
-            body={
-                "file": self.sdk.Upload(stream, 'file"1.svg', "image/svg+xml"),
-                "files": [
+            body=models.PetsAttachmentsUploadBody(
+                file=self.sdk.Upload(stream, 'file"1.svg', "image/svg+xml"),
+                files=[
                     self.sdk.Upload(b"first", "a.txt", "text/plain"),
                     self.sdk.Upload(b"second", "b.txt"),
                 ],
-                "metadata": {"title": "demo", "score": 2.5},
-                "caption": "café",
-            },
+                metadata=models.MetadataInput(
+                    title="demo", score=2.5, additional_properties={"favorite": True}
+                ),
+                display_caption="café",
+            ),
         )
-        self.assertEqual(result, {"id": 42})
+        self.assertEqual(result.id, 42)
+        self.assertEqual(result.to_dict(), {"id": 42, "kind": "stored"})
         _, _, headers, data = self.server.requests[0]
         self.assertEqual(headers["Authorization"], "Bearer example")
         message = BytesParser(policy=policy.default).parsebytes(
@@ -171,30 +224,30 @@ class SDKTest(unittest.TestCase):
         parts = list(message.iter_parts())
         self.assertEqual(
             [part.get_param("name", header="Content-Disposition") for part in parts],
-            ["file", "files", "files", "metadata", "caption"],
+            ["displayCaption", "file", "files", "files", "metadata"],
         )
-        self.assertEqual(parts[0].get_filename(), 'file"1.svg')
-        self.assertEqual(parts[0].get_content_type(), "image/svg+xml")
-        self.assertEqual(parts[0].get_payload(decode=True), BINARY)
-        self.assertEqual(parts[1].get_payload(decode=True), b"first")
-        self.assertEqual(parts[2].get_payload(decode=True), b"second")
-        self.assertEqual(parts[3].get_content_type(), "application/json")
+        self.assertEqual(parts[0].get_payload(decode=True).decode(), "café")
+        self.assertEqual(parts[1].get_filename(), 'file"1.svg')
+        self.assertEqual(parts[1].get_content_type(), "image/svg+xml")
+        self.assertEqual(parts[1].get_payload(decode=True), BINARY)
+        self.assertEqual(parts[2].get_payload(decode=True), b"first")
+        self.assertEqual(parts[3].get_payload(decode=True), b"second")
+        self.assertEqual(parts[4].get_content_type(), "application/json")
         self.assertEqual(
-            json.loads(parts[3].get_payload(decode=True)),
-            {"title": "demo", "score": 2.5},
+            json.loads(parts[4].get_payload(decode=True)),
+            {"title": "demo", "score": 2.5, "favorite": True},
         )
-        self.assertEqual(parts[4].get_payload(decode=True).decode(), "café")
         self.assertFalse(stream.closed)
 
     def test_multipart_header_injection(self):
         with self.assertRaises(ValueError):
             self.client.pets.attachments.upload(
                 pet_id="pet",
-                body={
-                    "file": self.sdk.Upload(b"x", "bad\r\nHeader: value"),
-                    "files": [],
-                    "metadata": {"title": "demo"},
-                },
+                body=self.sdk.models.PetsAttachmentsUploadBody(
+                    file=self.sdk.Upload(b"x", "bad\r\nHeader: value"),
+                    files=[],
+                    metadata=self.sdk.models.MetadataInput(title="demo"),
+                ),
             )
         self.assertEqual(self.server.requests, [])
 
@@ -213,10 +266,10 @@ class SDKTest(unittest.TestCase):
                 self.assertEqual(result.content_type, media)
                 self.assertEqual(result.status_code, 200)
                 self.assertEqual(result.headers["x-request-id"], "download")
-        self.assertEqual(
-            self.client.pets.attachments.download(pet_id="pet", format="json"),
-            {"url": "https://example.test/a"},
-        )
+        result = self.client.pets.attachments.download(pet_id="pet", format="json")
+        self.assertIsInstance(result, self.sdk.models.AttachmentVariant2)
+        self.assertEqual(result.url, "https://example.test/a")
+        self.assertNotIn("id", result.to_dict())
         self.assertIn("image/svg+xml", self.server.requests[0][2]["Accept"])
 
     def test_security_overrides_and_alternatives(self):
@@ -276,14 +329,23 @@ class SDKTest(unittest.TestCase):
             self.client.fail(headers={"x-test": "invalid-json"})
         self.assertEqual(invalid.exception.status_code, 200)
         self.assertEqual(invalid.exception.body, b"broken")
+        with self.assertRaises(self.sdk.UnexpectedResponseError) as malformed:
+            self.client.fail(headers={"x-test": "wrong-schema"})
+        self.assertEqual(malformed.exception.json(), {"unexpected": True})
 
     def test_runtime_types(self):
         models = self.sdk.models
-        self.assertEqual(models.Pet.__required_keys__, {"id", "name", "status"})
+        pet = models.Pet.from_dict(PET)
+        self.assertTrue(is_dataclass(pet))
+        with self.assertRaises(FrozenInstanceError):
+            pet.name = "Changed"
+        request = models.PetInput.from_dict({"name": None, "status": "available"})
+        self.assertIs(request.display_name, self.sdk.UNSET)
         self.assertEqual(
-            models.Pet.__optional_keys__, {"display-name", "parent", "tag"}
+            request.to_dict(), {"name": None, "status": "available"}
         )
-        self.assertEqual(models.PetInput.__required_keys__, {"name", "status"})
+        metadata = models.Metadata.from_dict({"title": "demo", "favorite": True, "unknown": []})
+        self.assertEqual(metadata.additional_properties, {"favorite": True})
         self.assertEqual(
             get_type_hints(models.Pet, include_extras=True)["name"],
             str | None,

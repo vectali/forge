@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use crate::{EnumValue, Field, Forge, Model, Scalar, Type};
 
-use super::{Names, doc, line, literal, pascal, wrap};
+use super::{Names, doc, line, literal, pascal, snake, wrap};
 
 /// Request models omit read-only fields. Multipart models also accept Uploads
 /// for binary fields.
@@ -56,7 +56,12 @@ impl<'f> Models<'f> {
             let name = self.define(model.ty(), &pascal(model.name()), Mode::Wire, model.description());
             self.named.insert(wire, name);
         }
-        if mode == Mode::Wire || !needs_projection(model.ty(), mode, &mut HashSet::new()) {
+        let mode = if mode == Mode::Multipart && !needs_projection(model.ty(), mode, &mut HashSet::new()) {
+            Mode::Request
+        } else {
+            mode
+        };
+        if mode == Mode::Wire || (mode == Mode::Request && !needs_projection(model.ty(), mode, &mut HashSet::new())) {
             return self.named[&wire].clone();
         }
         if let Some(name) = self.named.get(&(model, mode)) {
@@ -107,7 +112,7 @@ impl<'f> Models<'f> {
             if let Some(shape) = Shape::of(ty)
                 && (!shape.fields.is_empty() || shape.extra.is_none())
             {
-                self.typed_dict(&mut body, &name, shape, mode);
+                self.dataclass(&mut body, &name, shape, mode);
                 continue;
             }
             let annotation = self.expression(ty, &name, mode);
@@ -117,7 +122,13 @@ impl<'f> Models<'f> {
             doc(&mut body, 0, "API models.");
             return body;
         }
-        let mut out = String::from("import typing as _t\n");
+        let mut out = String::from("from __future__ import annotations\n\n");
+        if body.contains("@_dc.dataclass") {
+            out.push_str("import dataclasses as _dc\n");
+        }
+        if body.contains("_t.") {
+            out.push_str("import typing as _t\n");
+        }
         // Forward references in aliases also resolve in the client module,
         // where the models module is imported under the same name.
         match (body.contains("_types."), body.contains("\"models.")) {
@@ -131,8 +142,15 @@ impl<'f> Models<'f> {
         out
     }
 
-    fn typed_dict(&mut self, out: &mut String, name: &str, shape: Shape<'f>, mode: Mode) {
-        let mut fields = Vec::new();
+    fn dataclass(&mut self, out: &mut String, name: &str, shape: Shape<'f>, mode: Mode) {
+        let mut attrs = Names::new(&["from_dict", "to_dict"]);
+        let extra = shape.extra.map(|ty| {
+            attrs.claim("additional_properties");
+            self.expression(ty, &format!("{name}Value"), mode)
+        });
+        line(out, 0, "@_dc.dataclass(frozen=True, kw_only=True)");
+        line(out, 0, format_args!("class {name}(_types.Model):"));
+        let mut empty = true;
         for (wire, definitions) in shape.fields {
             if mode != Mode::Wire && definitions.iter().any(|field| field.is_read_only()) {
                 continue;
@@ -145,44 +163,47 @@ impl<'f> Models<'f> {
             // The IR merges common allOf properties. Repeated definitions
             // that still reach the target have to agree to share an annotation.
             types.retain(|ty| ty != "_t.Any");
-            let ty = match types.first() {
+            let mut ty = match types.first() {
                 Some(first) if types.iter().all(|ty| ty == first) => first.clone(),
                 _ => "_t.Any".into(),
             };
-            let required = definitions.iter().any(|field| field.is_required());
-            fields.push((wire, ty, required));
-        }
-        if fields.is_empty() {
-            line(out, 0, format_args!("{name} = _t.TypedDict({}, {{}})", literal(name)));
-            return;
-        }
-        let all_optional = fields.iter().all(|(_, _, required)| !required);
-        line(out, 0, format_args!("{name} = _t.TypedDict("));
-        line(out, 1, format_args!("{},", literal(name)));
-        line(out, 1, "{");
-        let mut optional = Vec::new();
-        for (wire, ty, required) in fields {
-            let wire = literal(wire);
-            let ty = if required || all_optional {
-                ty
+            let attr = snake(definitions[0].name());
+            let attr = attrs.claim(if attr.is_empty() { "field" } else { &attr });
+            let default = if definitions.iter().any(|field| field.is_required()) {
+                ""
+            } else if mode == Mode::Wire {
+                ty = format!("_t.Optional[{ty}]");
+                "None"
             } else {
-                optional.push(wire.clone());
-                format!("_types.NotRequired[{ty}]")
+                ty = format!("_t.Union[{ty}, _types.Unset]");
+                "_types.UNSET"
             };
-            line(out, 2, format_args!("{wire}: {ty},"));
-        }
-        line(out, 1, "},");
-        if all_optional {
-            line(out, 1, "total=False,");
-        }
-        line(out, 0, ")");
-        if !optional.is_empty() {
-            line(out, 0, "_types.set_optional_keys(");
-            line(out, 1, format_args!("{name},"));
-            for key in optional {
-                line(out, 1, format_args!("{key},"));
+            if attr != wire {
+                let wire = literal(wire);
+                line(out, 1, format_args!("{attr}: {ty} = _dc.field("));
+                if !default.is_empty() {
+                    line(out, 2, format_args!("default={default},"));
+                }
+                line(out, 2, format_args!("metadata={{\"wire_name\": {wire}}},"));
+                line(out, 1, ")");
+            } else if default.is_empty() {
+                line(out, 1, format_args!("{attr}: {ty}"));
+            } else {
+                line(out, 1, format_args!("{attr}: {ty} = {default}"));
             }
-            line(out, 0, ")");
+            empty = false;
+        }
+        if let Some(extra) = extra {
+            line(
+                out,
+                1,
+                format_args!("additional_properties: dict[str, {extra}] = _dc.field("),
+            );
+            line(out, 2, "default_factory=lambda: {},");
+            line(out, 2, "metadata={\"additional_properties\": True},");
+            line(out, 1, ")");
+        } else if empty {
+            line(out, 1, "pass");
         }
     }
 
@@ -191,20 +212,35 @@ impl<'f> Models<'f> {
             Type::Scalar(value) => scalar(value, mode).into(),
             Type::Enum(values) => {
                 let mut literals = Vec::new();
+                let mut strings = false;
+                let mut integers = false;
                 let mut floats = false;
                 for value in values.values() {
-                    if let EnumValue::Number(n) = value
-                        && n.fract() != 0.0
-                    {
+                    if matches!(value, EnumValue::Number(n) if n.fract() != 0.0) {
                         floats = true;
                     } else {
+                        strings |= matches!(value, EnumValue::String(_));
+                        integers |= matches!(value, EnumValue::Number(_));
                         literals.push(enum_value(value));
                     }
                 }
-                match (literals.is_empty(), floats) {
-                    (true, _) => "float".into(),
-                    (false, true) => format!("_t.Union[_t.Literal[{}], float]", literals.join(", ")),
-                    (false, false) => format!("_t.Literal[{}]", literals.join(", ")),
+                let mut alternatives = Vec::new();
+                if !literals.is_empty() {
+                    alternatives.push(format!("_t.Literal[{}]", literals.join(", ")));
+                }
+                if mode == Mode::Wire && strings {
+                    alternatives.push("str".into());
+                }
+                if mode == Mode::Wire && integers && !floats {
+                    alternatives.push("int".into());
+                }
+                if floats {
+                    alternatives.push("float".into());
+                }
+                match alternatives.as_slice() {
+                    [] => "_t.NoReturn".into(),
+                    [only] => only.clone(),
+                    _ => format!("_t.Union[{}]", alternatives.join(", ")),
                 }
             }
             Type::Array(array) => {
@@ -262,12 +298,17 @@ fn needs_projection<'f>(ty: Type<'f>, mode: Mode, visited: &mut HashSet<Model<'f
     match ty {
         Type::Model(model) => visited.insert(model) && needs_projection(model.ty(), mode, visited),
         Type::Scalar(Scalar::Binary) => mode == Mode::Multipart,
+        Type::Enum(values) if mode == Mode::Request => values
+            .values()
+            .any(|value| matches!(value, EnumValue::String(_) | EnumValue::Number(_))),
         Type::Array(array) => needs_projection(array.elem(), mode, visited),
         Type::Object(object) => {
-            object
-                .fields()
-                .any(|field| field.is_read_only() || needs_projection(field.ty(), mode, visited))
-                || object.extra().is_some_and(|ty| needs_projection(ty, mode, visited))
+            object.fields().any(|field| {
+                if field.is_read_only() {
+                    return mode == Mode::Request;
+                }
+                (mode == Mode::Request && !field.is_required()) || needs_projection(field.ty(), mode, visited)
+            }) || object.extra().is_some_and(|ty| needs_projection(ty, mode, visited))
         }
         Type::Union(union) => union.members().any(|ty| needs_projection(ty, mode, visited)),
         Type::Intersection(intersection) => intersection.members().any(|ty| needs_projection(ty, mode, visited)),

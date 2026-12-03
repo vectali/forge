@@ -29,9 +29,14 @@ fn models() {
 fn multipart_method() {
     let output = files(&serde_json::from_str(SPEC).unwrap());
     let client = &output["src/pet_store/_client.py"];
+    let (_, operation) = client.split_once("_PETS_ATTACHMENTS_UPLOAD = Operation(").unwrap();
+    let (operation, _) = operation.split_once("\n\n").unwrap();
     let (_, upload) = client.split_once("    def upload(").unwrap();
     let (upload, _) = upload.split_once("\n\n\nclass ").unwrap();
-    assert_eq!(format!("    def upload({upload}\n"), include_str!("tests/upload.snap"));
+    assert_eq!(
+        format!("_PETS_ATTACHMENTS_UPLOAD = Operation({operation}\n\n    def upload({upload}\n"),
+        include_str!("tests/upload.snap")
+    );
     assert!(client.contains("-> models.Attachment | _types.BinaryResponse:"));
     assert!(client.contains("\"application/merge-patch+json\""));
     assert!(client.contains("\"Idempotency-Key\": idempotency_key,"));

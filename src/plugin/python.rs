@@ -118,8 +118,8 @@ fn exports() -> String {
     for name in ERRORS {
         line(&mut out, 1, format_args!("{name},"));
     }
-    out.push_str(")\nfrom ._types import BinaryResponse, Upload\n\n__all__ = [\n");
-    for name in ["BinaryResponse", "Client", "Upload", "models"]
+    out.push_str(")\nfrom ._types import UNSET, BinaryResponse, Unset, Upload\n\n__all__ = [\n");
+    for name in ["BinaryResponse", "Client", "UNSET", "Unset", "Upload", "models"]
         .into_iter()
         .chain(ERRORS.iter().copied())
     {

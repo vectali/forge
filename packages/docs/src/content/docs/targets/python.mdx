@@ -17,8 +17,8 @@ Run the Python target with a prepared OpenAPI document:
 | File | Contents |
 | --- | --- |
 | `pyproject.toml` | Setuptools build configuration and package metadata. The package requires Python 3.10 or later. |
-| `src/<package>/__init__.py` | Public exports, including `Client`, `Upload`, `BinaryResponse`, and the error classes. |
-| `src/<package>/models.py` | Typed dictionaries, enums represented by `Literal`, and aliases for arrays, maps, and unions. |
+| `src/<package>/__init__.py` | Public exports, including `Client`, `Upload`, `UNSET`, `BinaryResponse`, and the error classes. |
+| `src/<package>/models.py` | Frozen dataclasses, enums represented by `Literal`, and aliases for arrays, maps, and unions. |
 | `src/<package>/py.typed` | A marker that tells Python type checkers to use the SDK's inline annotations. |
 
 The import package uses the API title in snake_case, such as `pet_store` for `Pet Store`. Forge uses `forge_sdk` when the title has no letters or digits. The distribution name uses hyphens in place of underscores. The package version comes from `info.version` for dotted numeric versions, with an optional leading `v`. Other version strings use `0.0.0`.
@@ -49,9 +49,9 @@ Methods and resource groups use snake_case. For example, `pets.attachments.downl
 
 | OpenAPI content | Python value |
 | --- | --- |
-| JSON request or response | Python JSON values. Object annotations use `TypedDict` with the original wire keys. Dates, UUIDs, and base64-encoded strings stay strings. |
-| Multipart form request | A dictionary keyed by part name. Use `Upload(data, filename, content_type)` for binary parts. `data` can be bytes or an open binary stream. Lists send repeated parts. |
-| URL-encoded form request | A dictionary of form fields. |
+| JSON request or response | Frozen dataclasses for objects with named properties, and Python values for scalars, arrays, and maps. Dates, UUIDs, and base64-encoded strings stay strings. |
+| Multipart form request | A dataclass or map of form parts. Use `Upload(data, filename, content_type)` for binary parts. `data` can be bytes or an open binary stream. Lists send repeated parts. |
+| URL-encoded form request | A dataclass or map of form fields. |
 | Other request media | Bytes or text. |
 | Non-JSON response | `BinaryResponse` with `data`, `status_code`, `headers`, and `content_type`. |
 | Bodyless response | `None`. |
@@ -60,29 +60,45 @@ For an optional JSON body, omitting `body` sends no JSON payload. Passing `body=
 
 Success responses use the declared status and the received `Content-Type`. An operation with both JSON and non-JSON success content returns a union of the JSON type and `BinaryResponse`. Binary payloads are read into memory and returned byte for byte. Multipart uploads are also buffered in memory.
 
-Type annotations describe the shapes that Forge reads from OpenAPI. Read-only fields are omitted from generated input models. JSON decoding preserves unknown keys and leaves schema validation to the API. Forge's supported parameter styles and schema keywords are documented in [OpenAPI support](/openapi/support/).
+Dataclasses take keyword arguments and expose snake_case attributes. For example, the wire property `display-name` becomes `display_name`, and `class` becomes `class_`. The generated `from_dict()` and `to_dict()` methods use the original wire names, including for nested models.
+
+Input models omit read-only fields. Optional input fields default to `UNSET` and are omitted during serialization. Pass `None` to send JSON `null` for a nullable field. Optional response fields default to `None`.
+
+The client decodes JSON responses into their declared types. Dataclasses skip unknown properties, with a typed `additional_properties` map when the schema declares extra values. Response enums include the declared string or integer literals and their base type, so new values are returned as received. Request enum annotations list the declared values. Forge's supported parameter styles and schema keywords are documented in [OpenAPI support](/openapi/support/).
 
 The following example uses a Pet Store document with an upload and a download operation:
 
 ```python
 from pathlib import Path
 
-from pet_store import BinaryResponse, Client, Upload
+from pet_store import BinaryResponse, Client, Upload, models
 
 client = Client(token="example-token")
 with Path("portrait.png").open("rb") as image:
     attachment = client.pets.attachments.upload(
         pet_id="dog",
-        body={
-            "file": Upload(image, "portrait.png", "image/png"),
-            "files": [],
-            "metadata": {"title": "Portrait"},
-        },
+        body=models.PetsAttachmentsUploadBody(
+            file=Upload(image, "portrait.png", "image/png"),
+            files=[],
+            metadata=models.MetadataInput(title="Portrait"),
+        ),
     )
+if isinstance(attachment, models.AttachmentVariant1):
+    print(attachment.id)
 
 result = client.pets.attachments.download(pet_id="dog", format="svg")
 if isinstance(result, BinaryResponse):
     Path("portrait.svg").write_bytes(result.data)
+```
+
+The same model decoding rules apply when reading JSON outside the client. This response includes an unknown property and the new status value `"adopted"`.
+
+```python
+pet = models.Pet.from_dict(
+    {"id": 42, "name": "Fluffy", "status": "adopted", "futureProperty": True}
+)
+print(pet.status)  # adopted
+print(pet.display_name)  # None
 ```
 
 ## Errors
@@ -91,7 +107,7 @@ if isinstance(result, BinaryResponse):
 | --- | --- |
 | `APIError` | The server returns a non-success status. Its subclasses include `RedirectError`, `ClientError`, and `ServerError`. |
 | `UnauthorizedError`, `ForbiddenError`, `NotFoundError`, `RateLimitError` | The server returns 401, 403, 404, or 429, respectively. All four inherit from `ClientError`. |
-| `UnexpectedResponseError` | A successful HTTP response has an undeclared status or media type, or its JSON body cannot be decoded. |
+| `UnexpectedResponseError` | A successful HTTP response has an undeclared status or media type, invalid JSON, or a JSON body that cannot be decoded into its declared type. |
 | `TransportError` | The HTTP exchange fails. |
 | `MissingCredentialsError` | The configured credentials cannot satisfy the operation's requirements. |
 

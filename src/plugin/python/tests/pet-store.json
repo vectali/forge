@@ -11,6 +11,29 @@
         "responses": { "204": { "description": "Healthy" } }
       }
     },
+    "/pets": {
+      "get": {
+        "operationId": "pets.list",
+        "responses": {
+          "200": {
+            "description": "Pets",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/pet" } }
+              }
+            }
+          },
+          "206": {
+            "description": "Pets by name",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/pet" } }
+              }
+            }
+          }
+        }
+      }
+    },
     "/pets/{pet-id}": {
       "patch": {
         "operationId": "pets.update",
@@ -66,7 +89,7 @@
                   "file": { "type": "string", "format": "binary" },
                   "files": { "type": "array", "items": { "type": "string", "format": "binary" } },
                   "metadata": { "$ref": "#/components/schemas/metadata" },
-                  "caption": { "type": "string" }
+                  "displayCaption": { "type": "string" }
                 }
               }
             }
@@ -181,6 +204,12 @@
           "id": { "type": "integer", "format": "int64", "readOnly": true },
           "name": { "type": ["string", "null"] },
           "display-name": { "type": "string" },
+          "class": { "type": "string" },
+          "from": { "type": "string" },
+          "fromDict": { "type": "string" },
+          "litterMates": { "type": "array", "items": { "$ref": "#/components/schemas/pet" } },
+          "tag-code": { "enum": [1, 2] },
+          "codeNote": { "type": ["string", "null"] },
           "status": { "$ref": "#/components/schemas/status" },
           "parent": { "$ref": "#/components/schemas/pet" },
           "tag": { "oneOf": [{ "type": "null" }, { "type": "string" }, { "type": "integer" }] }
@@ -192,6 +221,7 @@
           { "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } },
           {
             "type": "object",
+            "additionalProperties": { "type": "boolean" },
             "properties": {
               "score": { "enum": [2.5, 5] },
               "flags": { "type": "object", "additionalProperties": { "type": "boolean" } }
@@ -201,8 +231,16 @@
       },
       "attachment": {
         "oneOf": [
-          { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } } },
-          { "type": "object", "required": ["url"], "properties": { "url": { "type": "string" } } }
+          {
+            "type": "object",
+            "required": ["id", "kind"],
+            "properties": { "id": { "type": "integer" }, "kind": { "const": "stored" } }
+          },
+          {
+            "type": "object",
+            "required": ["url", "kind"],
+            "properties": { "url": { "type": "string" }, "kind": { "const": "remote" } }
+          }
         ]
       }
     }

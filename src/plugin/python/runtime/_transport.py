@@ -15,15 +15,15 @@ from ._errors import (
     api_error,
 )
 from ._multipart import multipart
-from ._types import UNSET, BinaryResponse, Unset
+from ._types import UNSET, BinaryResponse, Unset, decode, to_wire
 
 
 @dataclass(frozen=True)
 class Operation:
     method: str
     path: str
-    # Successful statuses (exact or range) and their response media types.
-    responses: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    # Successful statuses (exact or range) and their media types and schemas.
+    responses: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     accept: str = ""
     # Alternatives of (credential kind, security scheme name, wire name).
     security: tuple[tuple[tuple[str, str, str], ...], ...] = ()
@@ -103,6 +103,7 @@ def _path(template: str, values: Mapping[str, object]) -> str:
 
 def _encode_body(value: object, content_type: str) -> tuple[bytes, str]:
     media_type = _media_type(content_type)
+    value = to_wire(value)
     if _is_json(media_type):
         return json.dumps(
             value, ensure_ascii=False, allow_nan=False
@@ -138,10 +139,14 @@ def _decode(operation: Operation, status: int, headers: Message, data: bytes) ->
         return None
     content_type = headers.get("Content-Type")
     if content_type is None and len(media) == 1:
-        content_type = media[0]
+        content_type = next(iter(media))
     actual = _media_type(content_type or "")
-    declared = {_media_type(value) for value in media}
-    if not declared.intersection((actual, actual.partition("/")[0] + "/*", "*/*")):
+    declared = {_media_type(name): annotation for name, annotation in media.items()}
+    match = next(
+        (name for name in (actual, actual.partition("/")[0] + "/*", "*/*") if name in declared),
+        None,
+    )
+    if match is None:
         raise UnexpectedResponseError(
             f"Undocumented response content type {content_type!r}",
             status,
@@ -151,10 +156,16 @@ def _decode(operation: Operation, status: int, headers: Message, data: bytes) ->
     if not _is_json(actual):
         return BinaryResponse(data, status, headers)
     try:
-        return json.loads(data)
+        value = json.loads(data)
     except ValueError as error:
         raise UnexpectedResponseError(
             "Invalid JSON response", status, headers, data
+        ) from error
+    try:
+        return decode(value, declared[match])
+    except TypeError as error:
+        raise UnexpectedResponseError(
+            "JSON response does not match the declared schema", status, headers, data
         ) from error
 
 
@@ -244,17 +255,19 @@ class Transport:
         body: object = UNSET,
         content_type: str = "",
     ) -> object:
-        url = self._base_url + _path(operation.path, path or {})
+        url = self._base_url + _path(
+            operation.path, {key: to_wire(value) for key, value in (path or {}).items()}
+        )
         pairs = [
             pair
             for name, value, exploded in query
             if value is not None
-            for pair in _query(name, value, exploded)
+            for pair in _query(name, to_wire(value), exploded)
         ]
         request_headers = {"accept": operation.accept} if operation.accept else {}
         request_headers.update(self._headers)
         request_headers.update(
-            (key.lower(), _simple(value))
+            (key.lower(), _simple(to_wire(value)))
             for key, value in (header_params or {}).items()
             if value is not None
         )

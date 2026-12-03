@@ -56,8 +56,8 @@ pub(super) fn client<'f>(forge: &'f Forge, models: &mut Models<'f>) -> String {
         }
         for (method, name, hint, constant) in methods {
             body.push('\n');
-            operation(&mut constants, method, &constant);
-            method_source(&mut body, models, method, &name, &hint, &constant);
+            let response = operation(&mut constants, models, method, &hint, &constant);
+            method_source(&mut body, models, method, &name, &hint, &constant, &response);
         }
         body.push_str("\n\n");
     }
@@ -67,7 +67,10 @@ pub(super) fn client<'f>(forge: &'f Forge, models: &mut Models<'f>) -> String {
         out.push_str("import typing as _t\n");
     }
     out.push_str("from collections.abc import Mapping\n\n");
-    match (body.contains("_types."), body.contains("models.")) {
+    match (
+        body.contains("_types."),
+        body.contains("models.") || constants.contains("models."),
+    ) {
         (true, true) => out.push_str("from . import _types, models\n"),
         (true, false) => out.push_str("from . import _types\n"),
         (false, true) => out.push_str("from . import models\n"),
@@ -109,7 +112,7 @@ fn constructor(out: &mut String, base_url: &str) {
     );
 }
 
-fn operation(out: &mut String, method: Method<'_>, constant: &str) {
+fn operation<'f>(out: &mut String, models: &mut Models<'f>, method: Method<'f>, hint: &str, constant: &str) -> String {
     line(out, 0, format_args!("{constant} = Operation("));
     line(
         out,
@@ -118,20 +121,48 @@ fn operation(out: &mut String, method: Method<'_>, constant: &str) {
     );
     line(out, 1, format_args!("path={},", literal(method.path())));
     let mut accept = BTreeSet::new();
+    let mut types = Vec::new();
     if method.responses().len() > 0 {
         line(out, 1, "responses={");
-        for response in method.responses() {
-            if response.contents().len() == 0 {
-                line(out, 2, format_args!("{}: (),", literal(response.status())));
+        for (i, response) in method.responses().enumerate() {
+            let status = literal(response.status());
+            if response.contents().len() == 0
+                || matches!(response.status(), "204" | "205")
+                || method.http_method().as_str() == "HEAD"
+            {
+                accept.extend(response.contents().map(|content| content.media_type()));
+                line(out, 2, format_args!("{status}: {{}},"));
+                types.push("None".to_owned());
                 continue;
             }
-            line(out, 2, format_args!("{}: (", literal(response.status())));
-            for content in response.contents() {
+            if response.status() == "2XX" {
+                // The range covers HTTP statuses that never carry a body.
+                types.push("None".to_owned());
+            }
+            line(out, 2, format_args!("{status}: {{"));
+            for (j, content) in response.contents().enumerate() {
                 let media = content.media_type();
                 accept.insert(media);
-                line(out, 3, format_args!("{},", literal(media)));
+                let decoder = if content.is_json() {
+                    let hint = if method.responses().len() == 1 && response.contents().len() == 1 {
+                        format!("{hint}Response")
+                    } else {
+                        format!("{hint}Response{}Media{}", i + 1, j + 1)
+                    };
+                    let ty = models.annotation(content.ty(), &hint, Mode::Wire);
+                    types.push(ty.clone());
+                    ty
+                } else {
+                    types.push(if media.contains('*') {
+                        "_t.Any".into()
+                    } else {
+                        "_types.BinaryResponse".into()
+                    });
+                    "object".into()
+                };
+                line(out, 3, format_args!("{}: {decoder},", literal(media)));
             }
-            line(out, 2, "),");
+            line(out, 2, "},");
         }
         line(out, 1, "},");
     }
@@ -180,6 +211,11 @@ fn operation(out: &mut String, method: Method<'_>, constant: &str) {
     }
     line(out, 0, ")");
     out.push('\n');
+    if types.is_empty() {
+        "_t.NoReturn".into()
+    } else {
+        distinct(types)
+    }
 }
 
 struct Parameter<'f> {
@@ -195,6 +231,7 @@ fn method_source<'f>(
     name: &str,
     hint: &str,
     constant: &str,
+    response: &str,
 ) {
     let mut names = Names::new(&["self", "body", "headers", "content_type"]);
     let mut params: Vec<_> = method
@@ -219,7 +256,7 @@ fn method_source<'f>(
     for param in &params {
         let field = param.field;
         let param_hint = format!("{hint}{}Param", pascal(field.name()));
-        let mut ty = models.annotation(field.ty(), &param_hint, Mode::Wire);
+        let mut ty = models.annotation(field.ty(), &param_hint, Mode::Request);
         if !field.is_required() {
             ty.push_str(" | None = None");
         }
@@ -227,7 +264,6 @@ fn method_source<'f>(
     }
     let body_content = method.body().and_then(|body| body_signature(out, models, body, hint));
     line(out, 2, "headers: Mapping[str, str] | None = None,");
-    let response = response_type(models, method, hint);
     line(out, 1, format_args!(") -> {response}:"));
     let description = if method.description().is_empty() {
         method.summary()
@@ -236,7 +272,7 @@ fn method_source<'f>(
     };
     doc(out, 2, description);
     line(out, 2, "return _t.cast(");
-    line(out, 3, format_args!("{},", literal(&response)));
+    line(out, 3, format_args!("{},", literal(response)));
     line(out, 3, "self._transport.request(");
     line(out, 4, format_args!("{constant},"));
     if params.iter().any(|param| param.location == Some(Location::Path)) {
@@ -320,43 +356,6 @@ fn body_signature<'f>(out: &mut String, models: &mut Models<'f>, body: Body<'f>,
     }
     line(out, 2, format_args!("] = {default},"));
     Some("content_type".into())
-}
-
-fn response_type<'f>(models: &mut Models<'f>, method: Method<'f>, hint: &str) -> String {
-    let mut types = Vec::new();
-    for (i, response) in method.responses().enumerate() {
-        if response.contents().len() == 0
-            || matches!(response.status(), "204" | "205")
-            || method.http_method().as_str() == "HEAD"
-        {
-            types.push("None".to_owned());
-            continue;
-        }
-        if response.status() == "2XX" {
-            // The range covers HTTP statuses that never carry a body.
-            types.push("None".to_owned());
-        }
-        for (j, content) in response.contents().enumerate() {
-            let ty = if content.is_json() {
-                let hint = if method.responses().len() == 1 && response.contents().len() == 1 {
-                    format!("{hint}Response")
-                } else {
-                    format!("{hint}Response{}Media{}", i + 1, j + 1)
-                };
-                models.annotation(content.ty(), &hint, Mode::Wire)
-            } else if content.media_type().contains('*') {
-                "_t.Any".into()
-            } else {
-                "_types.BinaryResponse".into()
-            };
-            types.push(ty);
-        }
-    }
-    if types.is_empty() {
-        "_t.NoReturn".into()
-    } else {
-        distinct(types)
-    }
 }
 
 fn distinct(mut types: Vec<String>) -> String {
