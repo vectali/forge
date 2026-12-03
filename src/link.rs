@@ -140,6 +140,7 @@ fn build(mut doc: Doc) -> Result<Forge, Vec<String>> {
     }
     let mut forge = Forge {
         description: description(&info),
+        title: info.title,
         version: info.version,
         base_url: url,
         security_schemes: doc.security_schemes,

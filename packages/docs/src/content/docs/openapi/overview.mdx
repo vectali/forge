@@ -68,6 +68,7 @@ Forge reads standard OpenAPI too, and these make the largest difference to the o
 
 - **`servers`** sets the base URL: the first server's URL, with its variables replaced by their
   defaults.
+- **`security`** on the document or operation names the credential alternatives in `components.securitySchemes`.
 - **`summary` and `description`** on operations become doc comments and tool descriptions.
 - **`description`** on schemas and properties becomes doc comments. A schema's `title` is used when
   it has no description.
@@ -81,7 +82,7 @@ Forge reads standard OpenAPI too, and these make the largest difference to the o
 
 ## What is not read
 
-Forge keeps security schemes and requirements for native plugins such as the Go SDK. Forge ignores webhooks, callbacks, response
+Forge ignores webhooks, callbacks, response
 headers, cookie parameters, examples, links, tags, `externalDocs`, and extensions it does not read,
 except those on operations, which it passes to plugins.
 

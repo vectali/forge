@@ -139,6 +139,30 @@ fn go() {
 }
 
 #[test]
+fn python() {
+    let out = std::env::temp_dir().join(format!("forge-cli-python-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let result = generate(
+        &["--input", "-", "--target", "python", "--out", out.to_str().unwrap()],
+        SPEC,
+    );
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    for name in [
+        "pyproject.toml",
+        "src/t/__init__.py",
+        "src/t/_client.py",
+        "src/t/models.py",
+        "src/t/py.typed",
+    ] {
+        assert!(out.join(name).is_file(), "{name} is missing");
+    }
+    let client = std::fs::read_to_string(out.join("src/t/_client.py")).unwrap();
+    assert!(client.contains("self.a = A(self._transport)"), "{client}");
+    assert!(client.contains("def get("), "{client}");
+    std::fs::remove_dir_all(&out).unwrap();
+}
+
+#[test]
 fn capnweb() {
     let out = std::env::temp_dir().join(format!("forge-cli-capnweb-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out);

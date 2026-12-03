@@ -63,14 +63,20 @@ fn independent_of_object_key_order() {
 #[test]
 fn reads_security_and_multipart_encoding() {
     let forge: Forge = serde_json::from_str(SPEC).unwrap();
-    assert_eq!(forge.security_scheme("Bearer"), Some(SecurityScheme::Bearer));
+    assert_eq!(forge.security_scheme("Bearer"), Some(SecurityScheme::Http("bearer")));
     assert_eq!(
         forge.security_scheme("HeaderKey"),
-        Some(SecurityScheme::Header("X-API-Key"))
+        Some(SecurityScheme::ApiKey {
+            name: "X-API-Key",
+            location: "header"
+        })
     );
     assert_eq!(
         forge.security_scheme("QueryKey"),
-        Some(SecurityScheme::Query("api_key"))
+        Some(SecurityScheme::ApiKey {
+            name: "api_key",
+            location: "query"
+        })
     );
     let method = |name| {
         forge

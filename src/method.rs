@@ -37,54 +37,6 @@ pub enum Location {
     },
 }
 
-/// How a security scheme sends credentials.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SecurityScheme<'f> {
-    /// An HTTP bearer token. OAuth 2.0 and OpenID Connect also use this transport.
-    Bearer,
-    /// HTTP Basic authentication.
-    Basic,
-    /// An API key in the named HTTP header.
-    Header(&'f str),
-    /// An API key in the named query parameter.
-    Query(&'f str),
-    /// An API key in the named cookie.
-    Cookie(&'f str),
-    /// A client certificate supplied by the HTTP transport.
-    MutualTls,
-}
-
-/// An alternative in a security requirement list, mapping scheme names to scopes.
-pub type SecurityRequirement = BTreeMap<String, Vec<String>>;
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct SecuritySchemeData {
-    #[serde(rename = "$ref")]
-    pub(crate) reference: Option<String>,
-    #[serde(rename = "type")]
-    kind: String,
-    scheme: String,
-    #[serde(rename = "in")]
-    location: String,
-    name: String,
-}
-
-impl SecuritySchemeData {
-    pub(crate) fn transport(&self) -> Option<SecurityScheme<'_>> {
-        match (self.kind.as_str(), self.location.as_str()) {
-            ("http", _) if self.scheme.eq_ignore_ascii_case("bearer") => Some(SecurityScheme::Bearer),
-            ("http", _) if self.scheme.eq_ignore_ascii_case("basic") => Some(SecurityScheme::Basic),
-            ("oauth2" | "openIdConnect", _) => Some(SecurityScheme::Bearer),
-            ("mutualTLS", _) => Some(SecurityScheme::MutualTls),
-            ("apiKey", "header") => Some(SecurityScheme::Header(&self.name)),
-            ("apiKey", "query") => Some(SecurityScheme::Query(&self.name)),
-            ("apiKey", "cookie") => Some(SecurityScheme::Cookie(&self.name)),
-            _ => None,
-        }
-    }
-}
-
 pub(crate) type PartEncodings = BTreeMap<String, PartEncoding>;
 
 #[derive(Deserialize)]

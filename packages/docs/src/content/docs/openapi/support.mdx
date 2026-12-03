@@ -20,12 +20,13 @@ The following table lists top-level document features and how Forge handles them
 | --- | --- |
 | Versions | OpenAPI 3.0, 3.1, and 3.2 are read. Swagger 2.0 and other versions produce an error. |
 | Format | JSON. The Rust library accepts any Serde format, while the CLI reads JSON. |
-| `info` | `title`, `summary`, and `description` become `forge.description`. `version` becomes `forge.version`. |
+| `info` | `title`, `summary`, and `description` become `forge.description`. `version` becomes `forge.version`. The Rust model also exposes `title`. |
 | `servers` | The first server's `url`, with variables replaced by their defaults, sets `base_url`. An undefined variable produces an error. |
 | `paths` | Read. |
 | `components` | `schemas`, `parameters`, `requestBodies`, `responses`, `pathItems`, and `securitySchemes` are read. |
 | `webhooks` | Ignored. |
-| `security`, `securitySchemes` | Read for native plugins. Refer to [Go SDK](/targets/go/#client-and-requests) for supported authentication schemes. |
+| `security` | Read as the default list of security alternatives for operations. |
+| `components.securitySchemes` | Read for native plugins. The Rust model exposes the scheme type and transport fields and resolves references within the component map. |
 | `tags`, `externalDocs` | Ignored. |
 | `x-forge-commands` | Read. Refer to [Extensions](/openapi/extensions/#x-forge-commands). |
 | External `$ref` | Not covered yet. Bundle external references into one document first. |
@@ -46,7 +47,7 @@ The following table lists path item and operation features:
 | `operationId` | Read as [`<group>.<method>`](/openapi/naming/). |
 | `tags` | Ignored. |
 | `callbacks` | Ignored. |
-| `security` on an operation | Read. Overrides the document-level alternatives. |
+| `security` on an operation | Read. Overrides the document-level alternatives, including when empty. |
 | `servers` on an operation | Ignored. |
 
 ## Parameters

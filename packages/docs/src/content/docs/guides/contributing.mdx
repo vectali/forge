@@ -33,6 +33,13 @@ Continuous integration (CI) runs the `just` and `pnpm` commands listed in the fo
 | `cargo test --all-features` | Runs all Rust tests, including WebAssembly plugin tests. |
 | `just fmt` / `just fmt-check` | Formats Rust code or verifies formatting. |
 | `just lint` | Runs Clippy with all features enabled and again with no default features. |
+
+To exercise the generated Python SDK over loopback HTTP, build the CLI and run the Python tests:
+
+```sh
+cargo build --bin forge
+python3 -m unittest discover -s src/plugin/python/tests
+```
 | `pnpm check` | Checks formatting and linting for JavaScript, TypeScript, and documentation. |
 | `pnpm -r run test` | Runs all workspace package tests, including `@cloudflare/forge`. |
 
@@ -51,7 +58,7 @@ src/
 ├── plugin.rs         Plugin, File, write
 ├── plugin/ts.rs      the TypeScript printer, forge::ts
 ├── wasm.rs, wasm/    WebAssembly plugins, the library world, and the WIT in forge.wit
-└── bin/forge/        the CLI, forge normalize, and the ts, capnweb, and mcp targets
+└── bin/forge/        the CLI, forge normalize, and built-in target dispatch
 tests/
 ├── parse/            the model built from small documents, one file per area
 ├── cli.rs            the command line

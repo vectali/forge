@@ -8,6 +8,7 @@ use rayon::prelude::*;
 use crate::Forge;
 
 pub mod go;
+pub mod python;
 pub mod ts;
 
 /// The error that plugins, files and [`write()`] return.

@@ -14,15 +14,17 @@ mod link;
 mod method;
 mod name;
 mod plugin;
+mod security;
 mod types;
 #[cfg(feature = "wasm")]
 pub mod wasm;
 #[cfg(all(feature = "library", not(feature = "wasm")))]
 mod wasm;
 pub use json::Json;
-pub use method::{Body, Content, Location, Response, SecurityRequirement, SecurityScheme};
+pub use method::{Body, Content, Location, Response};
 pub use name::Name;
-pub use plugin::{Err, File, Plugin, go, ts, write};
+pub use plugin::{Err, File, Plugin, go, python, ts, write};
+pub use security::{SecurityRequirement, SecurityScheme};
 pub use types::{Array, Discriminator, Enum, EnumValue, Field, Intersection, Number, Object, Scalar, Type, Union};
 
 use arena::{List, Span, Str, Strings};
@@ -35,6 +37,8 @@ use types::{EnumData, FieldData, TypeData, TypeId};
 /// The default is an empty `Forge`, whose only group is the root.
 #[derive(Default)]
 pub struct Forge {
+    /// The API title, from `info.title`.
+    pub title: String,
     /// The version of the document.
     ///
     /// Corresponds to `info.version` in the
@@ -53,7 +57,7 @@ pub struct Forge {
     /// with its server variables substituted.
     pub base_url: String, // Eventually we will support servers at descendants as well.
 
-    security_schemes: std::collections::BTreeMap<String, method::SecuritySchemeData>,
+    security_schemes: std::collections::BTreeMap<String, security::SecuritySchemeData>,
     security: List<SecurityRequirement>,
     encodings: Vec<method::PartEncodings>,
     groups: Groups,
@@ -87,10 +91,10 @@ pub struct Forge {
 }
 
 impl Forge {
-    /// Returns the transport authentication scheme declared under `name`.
+    /// Returns the security scheme declared under `name`.
     ///
     /// Local references to other security schemes are followed. An undeclared
-    /// scheme, an unsupported scheme, or a reference that cannot be resolved
+    /// scheme or a reference that cannot be resolved
     /// returns `None`.
     pub fn security_scheme(&self, name: &str) -> Option<SecurityScheme<'_>> {
         let mut scheme = self.security_schemes.get(name)?;
@@ -99,7 +103,7 @@ impl Forge {
                 let name = reference.strip_prefix("#/components/securitySchemes/")?;
                 scheme = self.security_schemes.get(&name.replace("~1", "/").replace("~0", "~"))?;
             } else {
-                return scheme.transport();
+                return Some(scheme.get());
             }
         }
         None
@@ -487,6 +491,25 @@ impl<'f> Method<'f> {
     /// covered.
     pub fn request(self) -> Option<Type<'f>> {
         Some(Type::new(self.forge, self.data().request?))
+    }
+
+    /// Returns the path and query parameter fields in request order.
+    /// The body and header fields are available separately.
+    pub fn parameters(self) -> impl ExactSizeIterator<Item = (Field<'f>, Location)> {
+        let data = self.data();
+        let fields = match data.params.map(|id| &self.forge.types[id.index()]) {
+            Some(TypeData::Object(object)) => self.forge.fields.get(object.fields),
+            _ => &[],
+        };
+        fields.iter().zip(&data.locations).map(move |(data, &location)| {
+            (
+                Field {
+                    forge: self.forge,
+                    data,
+                },
+                location,
+            )
+        })
     }
 
     /// Returns where `field` is sent, or `None` if it is not a parameter

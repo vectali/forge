@@ -1,13 +1,13 @@
 ---
 title: Targets
-description: "Forge targets generate TypeScript and Go SDKs, a Cap'n Web server, Model Context Protocol (MCP) tools, or output from a custom plugin, selected with --target."
+description: "Forge targets generate SDKs, a Cap'n Web server, Model Context Protocol (MCP) tools, or output from a custom plugin, selected with --target."
 content_type: overview
 sidebar:
   order: 1
   label: Overview
 ---
 
-A target defines what Forge generates from its checked API model. You select one target per run with `--target`. Every target reads the same checked model, so your group and method names shape both SDKs, the Model Context Protocol (MCP) tool names, and custom plugin output consistently. The four built-in targets are plugins like any other. Custom [plugins](/plugins/overview/) can generate any other surface.
+A target defines what Forge generates from its checked API model. You select one target per run with `--target`. Every target reads the same checked model, so your group and method names shape generated SDKs, the Model Context Protocol (MCP) tool names, and custom plugin output consistently. The built-in targets are plugins like any other. Custom [plugins](/plugins/overview/) can generate any other surface.
 
 The following table lists the available targets:
 
@@ -17,12 +17,15 @@ The following table lists the available targets:
 | `go` | A [Go SDK](/targets/go/) with typed models, streaming multipart uploads, and binary downloads. |
 | `capnweb` | A [Cap'n Web](https://github.com/cloudflare/capnweb) server over the TypeScript SDK, with an `RpcTarget` per group. |
 | `mcp` | [Tools for an MCP server](/targets/mcp/) in TypeScript, with one tool per method. |
+| `python` | A [Python SDK](/targets/python/) with typed resource methods, models, and a standard library HTTP runtime. |
 | `wasm://PATH` | Whatever the [WebAssembly plugin](/plugins/overview/) at `PATH` generates. |
 
 Choose the target that matches your output:
 
 - **Typed TypeScript client**: Use `ts`. Start with [Get started](/start/get-started/).
 - **Go client**: Use `go` to generate a Go 1.23 module.
+- **Typed Python client**: Use `python` for Python 3.10 and later.
+- **Typed Python client**: Use `python` for Python 3.10 and later.
 - **Cap'n Web API**: Use `capnweb` on top of `ts`, for example when serving an RPC API from a Worker.
 - **AI agents**: Use `mcp` to turn each method into a tool with JSON Schema inputs and behavior hints for an MCP server.
 - **Any other surface**: [Write a plugin](/plugins/overview/) for another language, a CLI, API reference pages, validators, mocks, or route tables.

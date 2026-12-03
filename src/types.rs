@@ -182,7 +182,7 @@ pub struct Object<'f> {
 /// A property of an [`Object`].
 #[derive(Clone, Copy)]
 pub struct Field<'f> {
-    forge: &'f Forge,
+    pub(crate) forge: &'f Forge,
     pub(crate) data: &'f FieldData,
 }
 

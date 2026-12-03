@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use crate::security::Credential;
 use crate::{Body, Content, Field, Group, Location, Method, Name, Scalar, SecurityScheme, Type};
 
 use super::file::{self, File, Source};
@@ -399,13 +400,13 @@ impl<'f> Sdk<'f, '_> {
             }
             out.push_str("\t\t{\n");
             for name in alternative.keys() {
-                let (kind, wire) = match self.forge.security_scheme(name) {
-                    Some(SecurityScheme::Bearer) => ("authBearer", None),
-                    Some(SecurityScheme::Basic) => ("authBasic", None),
-                    Some(SecurityScheme::Header(wire)) => ("authHeader", Some(wire)),
-                    Some(SecurityScheme::Query(wire)) => ("authQuery", Some(wire)),
-                    Some(SecurityScheme::Cookie(wire)) => ("authCookie", Some(wire)),
-                    Some(SecurityScheme::MutualTls) => ("authTransport", None),
+                let (kind, wire) = match self.forge.security_scheme(name).and_then(SecurityScheme::credential) {
+                    Some(Credential::Bearer) => ("authBearer", None),
+                    Some(Credential::Basic) => ("authBasic", None),
+                    Some(Credential::Header(wire)) => ("authHeader", Some(wire)),
+                    Some(Credential::Query(wire)) => ("authQuery", Some(wire)),
+                    Some(Credential::Cookie(wire)) => ("authCookie", Some(wire)),
+                    Some(Credential::MutualTls) => ("authTransport", None),
                     None => ("authUnsupported", None),
                 };
                 write!(out, "\t\t\t{{kind: {kind}, name: {}", quote(name)).unwrap();

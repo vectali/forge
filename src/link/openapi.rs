@@ -28,7 +28,8 @@ use super::read::{Keys, first, keys};
 use crate::Name;
 use crate::arena::{Id, List, Span, Str, Strings};
 use crate::json::{self, Json};
-use crate::method::{PartEncodings, SecurityRequirement, SecuritySchemeData};
+use crate::method::PartEncodings;
+use crate::security::{SecurityRequirement, SecuritySchemeData};
 
 /// An OpenAPI document: the fields of the OpenAPI Object at its root, and
 /// the arenas of the objects in it.
