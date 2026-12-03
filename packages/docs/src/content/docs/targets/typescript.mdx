@@ -166,13 +166,29 @@ Some APIs wrap every payload in an envelope, such as `{ "success": true, "result
 
 Forge overwrites `_/hooks/envelope.ts` on every run, so copy a customized hook back after regenerating.
 
+## Multipart uploads and binary downloads
+
+When a request offers `multipart/form-data`, its request type has a `body: FormData` field. The field is optional if the OpenAPI request body is optional. When an operation offers JSON and multipart, the SDK uses JSON.
+
+For an operation named `upload` with a required multipart body, append each part under its wire name:
+
+```ts
+const body = new FormData();
+body.append('image_file', new Blob([imageBytes], { type: 'image/png' }), 'logo.png');
+await client.upload({ body });
+```
+
+`FormData` controls filenames, repeated parts, and each part's media type. For multipart requests, the runtime removes any `Content-Type` header so `fetch` can set it with the boundary. The runtime forwards the parts as supplied.
+
+A method returns `Uint8Array` when every declared success body uses a non-JSON media type and a `string` schema with `format: binary`. The runtime reads the bytes using `Response.arrayBuffer()`. A declared success response without a body returns `undefined`, as do responses with status `204` or `205`. Use `onResponse` to read headers such as `Content-Type`. Error responses throw `ApiError`.
+
 ## Limitations
 
-The TypeScript SDK supports JSON payloads only. If a method's request body or any of its success responses declares content without a JSON media type (such as a `multipart/form-data` upload, a binary download, or mixed JSON and non-JSON success responses), Forge omits that method while generating the rest of the group normally.
+The SDK supports JSON and multipart requests, and JSON or binary success responses. Forge omits methods with unsupported bodies or a mix of JSON and binary success statuses.
 
 ## Requirements
 
-The generated SDK relies on global `fetch`, `URLSearchParams`, `AbortSignal`, and `Temporal`. Node.js 26 and later provide all four globals. On runtimes without `Temporal`, load a global `Temporal` polyfill before importing the SDK.
+The generated SDK uses global `fetch`, `FormData`, `URLSearchParams`, `AbortSignal`, and `Temporal`. Node.js 26 and later provide these globals. On runtimes without `Temporal`, load a global `Temporal` polyfill before importing the SDK.
 
 Type-checking requires TypeScript 6 or later (which includes `Temporal` types) with both `esnext` and `dom` in `compilerOptions.lib`. For a working `tsconfig.json`, refer to [Get started](/start/get-started/#3-check-the-sdk).
 

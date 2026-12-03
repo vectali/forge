@@ -63,9 +63,8 @@ fn scalar_type(scalar: Scalar) -> &'static str {
         Scalar::DateTime => "Temporal.Instant",
         Scalar::Date => "Temporal.PlainDate",
         Scalar::Bytes => "Uint8Array",
-        // Only JSON content reaches the SDK, and in JSON a string with
-        // format `binary` is still a string on the wire, so it is kept
-        // as one, with no codec.
+        // In JSON a string with format `binary` stays a string on the wire.
+        // The client handles raw binary response bodies separately.
         Scalar::Binary => "string",
     }
 }

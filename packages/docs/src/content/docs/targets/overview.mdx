@@ -13,15 +13,15 @@ The following table lists the available targets:
 
 | `--target` | Generates |
 | --- | --- |
-| `php` | A [PHP SDK](/targets/php/) with a Composer package, typed requests and models, multipart uploads, and binary responses. |
-| `ts` | A [TypeScript SDK](/targets/typescript/) with a typed client, models, codecs, and a small runtime. |
+| `ts` | A [TypeScript SDK](/targets/typescript/) with a typed client, models, multipart uploads, and binary downloads. |
 | `go` | A [Go SDK](/targets/go/) with typed models, streaming multipart uploads, and binary downloads. |
+| `python` | A [Python SDK](/targets/python/) with typed resource methods, models, and a standard library HTTP runtime. |
 | `csharp` | A [C# SDK](/targets/csharp/) with typed requests, models, and a .NET 8 HTTP client. |
+| `php` | A [PHP SDK](/targets/php/) with a Composer package, typed requests and models, multipart uploads, and binary responses. |
 | `ruby` | A [Ruby SDK](/targets/ruby/) packaged as a gem, with typed requests and responses. |
 | `java` | A [Java SDK](/targets/java/) with a Maven project, typed requests and models, and an HTTP runtime. |
-| `capnweb` | A [Cap'n Web](https://github.com/cloudflare/capnweb) server over the TypeScript SDK, with an `RpcTarget` per group. |
 | `mcp` | [Tools for an MCP server](/targets/mcp/) in TypeScript, with one tool per method. |
-| `python` | A [Python SDK](/targets/python/) with typed resource methods, models, and a standard library HTTP runtime. |
+| `capnweb` | A [Cap'n Web](https://github.com/cloudflare/capnweb) server over the TypeScript SDK, with an `RpcTarget` per group. |
 | `wasm://PATH` | Whatever the [WebAssembly plugin](/plugins/overview/) at `PATH` generates. |
 
 Choose the target that matches your output:
@@ -30,7 +30,8 @@ Choose the target that matches your output:
 - **Go client**: Use `go` to generate a Go 1.23 module.
 - **Typed Python client**: Use `python` for Python 3.10 and later.
 - **Typed .NET client**: Use `csharp`. Refer to [C# SDK](/targets/csharp/).
-- **Ruby client**. Use `ruby` to generate a Ruby gem.
+- **PHP client**: Use `php` to generate a Composer package.
+- **Ruby client**: Use `ruby` to generate a Ruby gem.
 - **Typed Java client**: Use `java`. Refer to [Java SDK](/targets/java/).
 - **Cap'n Web API**: Use `capnweb` on top of `ts`, for example when serving an RPC API from a Worker.
 - **AI agents**: Use `mcp` to turn each method into a tool with JSON Schema inputs and behavior hints for an MCP server.

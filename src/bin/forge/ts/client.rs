@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use forge::ts::media::{ResponseBody, request_body, response_body};
 use forge::ts::{File, Fragment, Ident, Module, frag, p};
 use forge::{Field, Group, Location, Method, Model, Type};
 
@@ -23,7 +24,7 @@ pub(super) fn client(group: Group<'_>) -> File {
     let groups: Vec<Group<'_>> = group.children().collect();
     let group_names: HashMap<String, Group<'_>> = groups.iter().map(|&sub| (group_name(sub), sub)).collect();
 
-    // A method that is not JSON is left out (specs/13-non-json-operations.md).
+    // Leave out methods with payloads the runtime cannot send or read.
     let methods: Vec<(Method<'_>, Request<'_>)> = group
         .methods()
         .filter(|&m| !skipped(m))
@@ -296,7 +297,11 @@ fn request_type(f: &mut File, m: Method<'_>, request: &Request<'_>) {
                     f,
                     "body",
                     if body.required { ": " } else { "?: " },
-                    typ(ty, Prec::Top),
+                    if body.multipart {
+                        frag!(Module::ROOT.ident("FormData").ty())
+                    } else {
+                        typ(ty, Prec::Top)
+                    },
                     ";"
                 );
             }),
@@ -311,6 +316,21 @@ fn request_type(f: &mut File, m: Method<'_>, request: &Request<'_>) {
 /// none.
 fn response_type(f: &mut File, m: Method<'_>) {
     let name = response_ident(f, m);
+    if response_body(m) == ResponseBody::Binary {
+        let optional = m
+            .responses()
+            .any(|r| r.contents().len() == 0 || matches!(r.status(), "204" | "205" | "2XX"));
+        p!(
+            f,
+            "export type ",
+            name,
+            " = ",
+            Module::ROOT.ident("Uint8Array").ty(),
+            if optional { " | undefined" } else { "" },
+            ";"
+        );
+        return;
+    }
     let (types, optional) = response(m);
     match types[..] {
         [] => p!(f, "export type ", name, " = void;"),
@@ -341,8 +361,7 @@ pub(super) fn response(m: Method<'_>) -> (Vec<Type<'_>>, bool) {
     (types, optional)
 }
 
-/// The request of a method: its parameters that have a field, and its JSON
-/// body.
+/// The request of a method: its parameters that have a field, and its body.
 pub(crate) struct Request<'f> {
     /// The parameters, path parameters first.
     pub(super) params: Vec<Param<'f>>,
@@ -359,10 +378,11 @@ pub(super) struct Param<'f> {
     pub(super) location: Location,
 }
 
-/// The JSON request body of a method.
+/// A JSON or multipart request body.
 pub(super) struct Body<'f> {
     pub(super) ty: Type<'f>,
     pub(super) media_type: &'f str,
+    pub(super) multipart: bool,
     pub(super) required: bool,
     pub(super) description: &'f str,
 }
@@ -389,16 +409,18 @@ impl<'f> Request<'f> {
             .collect();
 
         let body = m.body().and_then(|body| {
-            let content = body.json()?;
+            let content = request_body(body)?;
             Some(Body {
                 ty: content.ty(),
                 media_type: content.media_type(),
+                multipart: !content.is_json(),
                 required: body.is_required(),
                 description: body.description(),
             })
         });
         let flat = match &body {
             None => false,
+            Some(body) if body.multipart => false,
             Some(body) if located.is_empty() => object_like(body.ty, &mut HashSet::new()),
             Some(_) => matches!(request, Some(Type::Intersection(_))),
         };
@@ -496,15 +518,9 @@ pub(crate) fn method_doc(m: Method<'_>) -> String {
     text
 }
 
-/// Reports whether `m` is left out of the SDK: its request body, or a
-/// success response, has content, and none of it is JSON
-/// (specs/13-non-json-operations.md).
-pub(crate) fn skipped(m: Method<'_>) -> bool {
-    if let Some(body) = m.body()
-        && body.json().is_none()
-        && body.contents().len() > 0
-    {
-        return true;
-    }
-    m.responses().any(|r| r.json().is_none() && r.contents().len() > 0)
+/// Reports whether a method has a payload the runtime cannot handle.
+pub(super) fn skipped(m: Method<'_>) -> bool {
+    m.body()
+        .is_some_and(|body| body.contents().len() > 0 && request_body(body).is_none())
+        || response_body(m) == ResponseBody::Unsupported
 }

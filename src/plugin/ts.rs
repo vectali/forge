@@ -20,6 +20,7 @@ use std::fmt;
 use crate::{Group, Model};
 
 mod file;
+pub mod media;
 mod print;
 #[cfg(test)]
 mod tests;

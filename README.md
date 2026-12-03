@@ -2,7 +2,9 @@
 
 Forge is a schema-first OpenAPI code generation and surface tooling framework. It provides a plugin-based architecture for resolving OpenAPI 3.x specifications, applying JSONPath-based overlays, and generating typed SDKs, CLI interfaces, runtime helpers, and documentation.
 
-It's [still early-days](https://blog.cloudflare.com/forge-open-source-generation-pipeline) for Forge and we're laser focused on the first Forge output, the [cf CLI](https://blog.cloudflare.com/cloudflare-cf-cli-launch). Rest assured, in short order we'll be making it easier and easier for other targets (including Python and Terraform - and docs for all of the above), but that will track in parallel to us releasing those targets for our own SDKs. That's just how we do things at Cloudflare: we often open source as soon as we can (often, sooner than others might) and always test our products on ourselves first.
+Forge generates SDKs for TypeScript, Go, Python, C#, PHP, Ruby, and Java. It also generates MCP
+tools and Cap'n Web servers. See the [target reference](packages/docs/src/content/docs/targets/overview.mdx)
+for the available targets and their options.
 
 ## Documentation
 

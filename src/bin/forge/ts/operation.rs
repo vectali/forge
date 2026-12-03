@@ -1,6 +1,7 @@
 //! The operation of a method, which the runtime sends
 //! (specs/12-runtime-library.md).
 
+use forge::ts::media::{ResponseBody, response_body};
 use forge::ts::{File, frag, join, p};
 use forge::{Location, Method};
 
@@ -45,23 +46,43 @@ pub(super) fn operation(f: &mut File, m: Method<'_>, request: &Request<'_>) {
             } else {
                 p!(f, r#"body: "nested","#);
             }
-            if body.media_type != "application/json" {
-                p!(f, "contentType: ", js_string(body.media_type), ",");
-            }
-            let codec = codec(body.ty, true);
-            if !codec.is_empty() {
-                p!(f, "request: ", codec, ",");
+            if body.multipart {
+                p!(f, r#"contentType: "multipart/form-data","#);
+            } else {
+                if body.media_type != "application/json" {
+                    p!(f, "contentType: ", js_string(body.media_type), ",");
+                }
+                let codec = codec(body.ty, true);
+                if !codec.is_empty() {
+                    p!(f, "request: ", codec, ",");
+                }
             }
         }
-        let (types, _) = response(m);
-        if !types.is_empty() {
-            let codec = members_codec(types, "union", true);
-            p!(
-                f,
-                "response: ",
-                if codec.is_empty() { frag!("null") } else { codec },
-                ","
-            );
+        if response_body(m) == ResponseBody::Binary {
+            p!(f, r#"responseType: "bytes","#);
+            if m.responses()
+                .any(|r| r.contents().len() == 0 && !matches!(r.status(), "204" | "205"))
+            {
+                let statuses = m.responses().map(|r| {
+                    frag!(
+                        js_string(r.status()),
+                        ": ",
+                        if r.contents().len() == 0 { "false" } else { "true" }
+                    )
+                });
+                p!(f, "binaryResponses: { ", join(", ", statuses), " },");
+            }
+        } else {
+            let (types, _) = response(m);
+            if !types.is_empty() {
+                let codec = members_codec(types, "union", true);
+                p!(
+                    f,
+                    "response: ",
+                    if codec.is_empty() { frag!("null") } else { codec },
+                    ","
+                );
+            }
         }
         error_codecs(f, m);
     });

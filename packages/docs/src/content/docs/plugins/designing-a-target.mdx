@@ -35,10 +35,10 @@ Handle reserved keywords in your plugin. For example, a method named `delete` is
 
 [`method.request()`](/concepts/requests-and-responses/) merges path parameters, query parameters, and the JSON body into one type, and `location()` identifies where each parameter goes. Consider four request design choices:
 
-- **Flat or nested body**: Forge merges object bodies into the request type when possible and falls back to a `body` field otherwise. The TypeScript target follows that merged shape directly. The MCP target keeps `path`, `query`, `headers`, and `body` as separate top-level arguments instead.
+- **Flat or nested body**: Forge merges object bodies into the request type when possible and falls back to a `body` field otherwise. The TypeScript target follows that shape for JSON requests and uses a `body` field for multipart requests. The MCP target keeps `path`, `query`, `headers`, and `body` as separate top-level arguments instead.
 - **Headers**: Header parameters live on `method.headers()`, separate from `method.request()`. The TypeScript client configures `Authorization` from a token and accepts per-call header overrides. The MCP target exposes header parameters under a `headers` argument alongside `path`, `query`, and `body`.
 - **Read-only fields**: Models are shared between requests and responses. The MCP target omits `readOnly` fields from tool input schemas, whereas the TypeScript target keeps a single interface for both directions.
-- **Non-JSON bodies**: Every declared media type is typed, so decide how to handle payloads your target does not encode (such as `multipart/form-data` or raw binary streams). The TypeScript target omits methods whose request body or any success response has content without a JSON media type. The MCP target accepts all declared media types as text, form data, or multipart payloads.
+- **Non-JSON bodies**: Every declared media type is typed, so decide how to handle payloads your target does not encode (such as `multipart/form-data` or raw binary streams). The TypeScript target supports [multipart requests and binary success bodies](/targets/typescript/#multipart-uploads-and-binary-downloads). The MCP target accepts all declared media types as text, form data, or multipart payloads.
 
 ## Type mapping
 

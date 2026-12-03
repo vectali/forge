@@ -21,12 +21,13 @@
 
 use std::collections::HashSet;
 
+use forge::ts::media::{ResponseBody, response_body};
 use forge::ts::{File, Fragment, Ident, Module, PREAMBLE, frag, p};
 use forge::{Err, Forge, Group, Method, Plugin};
 
 use rayon::prelude::*;
 
-use crate::ts::client::{Request, group_name, method_doc, method_name, request_name, response_name, skipped};
+use crate::ts::client::{Request, group_name, method_doc, method_name, request_name, response_name};
 use crate::ts::types::{doc, identifier, key};
 use crate::ts::{self, path};
 
@@ -136,6 +137,13 @@ const RESERVED: [&str; 18] = [
     "dup",
     "onRpcBroken",
 ];
+
+/// Wraps the SDK's JSON methods for RPC.
+fn skipped(m: Method<'_>) -> bool {
+    m.body()
+        .is_some_and(|body| body.contents().len() > 0 && body.json().is_none())
+        || response_body(m) != ResponseBody::Json
+}
 
 /// Returns the server.ts of `group`, which declares its `Api`: its methods
 /// that the SDK keeps, then its subgroups.
