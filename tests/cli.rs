@@ -396,3 +396,49 @@ fn csharp() {
     ));
     assert!(err.contains("C# options require --target csharp"), "{err}");
 }
+
+#[test]
+fn php() {
+    let out = std::env::temp_dir().join(format!("forge-cli-php-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let output = out.to_str().unwrap();
+    let result = generate(
+        &[
+            "--input",
+            "-",
+            "--target",
+            "php",
+            "--php-package",
+            "test/pets",
+            "--php-namespace",
+            "Example\\Pets",
+            "--out",
+            output,
+        ],
+        SPEC,
+    );
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let composer = std::fs::read_to_string(out.join("composer.json")).unwrap();
+    let composer: serde_json::Value = serde_json::from_str(&composer).unwrap();
+    assert_eq!(composer["name"], "test/pets");
+    assert_eq!(composer["autoload"]["psr-4"]["Example\\Pets\\"], "src/");
+    assert!(out.join("src/Requests/AGetRequest.php").is_file());
+    assert!(out.join("src/Resources/AResource.php").is_file());
+    std::fs::remove_dir_all(&out).unwrap();
+
+    let err = failure(generate(
+        &[
+            "--input",
+            "-",
+            "--target",
+            "ts",
+            "--php-package",
+            "test/pets",
+            "--out",
+            output,
+        ],
+        SPEC,
+    ));
+    assert!(err.contains("require --target php"), "{err}");
+    assert!(!out.exists());
+}

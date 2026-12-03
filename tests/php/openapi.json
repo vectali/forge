@@ -1,0 +1,149 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Pet API", "version": "1"},
+  "servers": [{"url": "https://pets.example.com/v1"}],
+  "security": [{"token": []}],
+  "paths": {
+    "/pets": {
+      "post": {
+        "operationId": "pets.create",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pet"}}}},
+        "responses": {
+          "200": {"description": "Pet", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pet"}}}},
+          "429": {"description": "Too many requests"}
+        }
+      }
+    },
+    "/pets/{pet_id}": {
+      "get": {
+        "operationId": "pets.get",
+        "parameters": [
+          {"in": "path", "name": "pet_id", "required": true, "schema": {"type": "string"}},
+          {"in": "query", "name": "tags", "schema": {"type": "array", "items": {"type": "string"}}},
+          {"in": "query", "name": "filter", "explode": false, "schema": {"type": "object", "additionalProperties": {"type": "string"}}}
+        ],
+        "responses": {
+          "200": {"description": "Pet", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pet"}}}}
+        }
+      }
+    },
+    "/pets/{pet_id}/photo": {
+      "post": {
+        "operationId": "pets.photos.upload",
+        "parameters": [
+          {"in": "path", "name": "pet_id", "required": true, "schema": {"type": "string"}},
+          {"in": "header", "name": "Idempotency-Key", "schema": {"type": "string"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"multipart/form-data": {"schema": {
+            "type": "object",
+            "required": ["file"],
+            "properties": {
+              "file": {"type": "string", "format": "binary"},
+              "caption": {"type": "string"}
+            }
+          }}}
+        },
+        "responses": {
+          "200": {"description": "Photo", "content": {"image/svg+xml": {}, "application/pdf": {}}}
+        }
+      },
+      "get": {
+        "operationId": "pets.photos.download",
+        "responses": {
+          "200": {"description": "Photo", "content": {"application/octet-stream": {}}}
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "security": [],
+        "responses": {"204": {"description": "Healthy"}}
+      }
+    },
+    "/alternate": {
+      "get": {
+        "operationId": "alternate",
+        "security": [{"basic": []}, {"headerRef": [], "query": [], "cookie": []}, {}],
+        "responses": {
+          "200": {"description": "OK", "content": {"application/problem+json": {"schema": {"type": "string"}}}},
+          "201": {"description": "Created", "content": {"application/json": {"schema": {"type": "integer"}}}},
+          "2XX": {"description": "Raw", "content": {"application/octet-stream": {}}}
+        }
+      }
+    },
+    "/upload": {
+      "post": {
+        "operationId": "submit",
+        "requestBody": {
+          "content": {
+            "application/json": {"schema": {"type": ["string", "null"]}},
+            "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+            "application/x-www-form-urlencoded": {"schema": {"type": "object", "additionalProperties": {"type": "string"}}}
+          }
+        },
+        "responses": {"204": {"description": "Accepted"}}
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": {"type": "http", "scheme": "bearer"},
+      "basic": {"type": "http", "scheme": "basic"},
+      "header": {"type": "apiKey", "in": "header", "name": "X-Key"},
+      "headerRef": {"$ref": "#/components/securitySchemes/header"},
+      "query": {"type": "apiKey", "in": "query", "name": "api_key"},
+      "cookie": {"type": "apiKey", "in": "cookie", "name": "cookie-key"}
+    },
+    "schemas": {
+      "Pet": {
+        "allOf": [
+          {"$ref": "#/components/schemas/PetFields"},
+          {
+            "type": "object",
+            "required": ["id", "status", "variant"],
+            "properties": {
+              "id": {"type": "integer", "readOnly": true},
+              "status": {"$ref": "#/components/schemas/Status"},
+              "variant": {"$ref": "#/components/schemas/Variant"},
+              "parent": {"$ref": "#/components/schemas/Pet"}
+            }
+          }
+        ]
+      },
+      "PetFields": {
+        "type": "object",
+        "required": ["pet_name", "format", "selection", "metadata"],
+        "properties": {
+          "pet_name": {"type": "string"},
+          "format": {"$ref": "#/components/schemas/Format"},
+          "nickname": {"type": ["string", "null"]},
+          "selection": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+          "aliases": {"type": "array", "items": {"$ref": "#/components/schemas/Format"}},
+          "metadata": {"type": "object", "additionalProperties": {"type": "integer"}}
+        }
+      },
+      "Format": {"type": "string", "enum": ["svg", "pdf"]},
+      "Status": {"type": "integer", "enum": [1, 2]},
+      "Variant": {
+        "oneOf": [
+          {"$ref": "#/components/schemas/Dog"},
+          {"$ref": "#/components/schemas/Cat"}
+        ],
+        "discriminator": {"propertyName": "kind", "mapping": {"dog": "#/components/schemas/Dog", "cat": "#/components/schemas/Cat"}}
+      },
+      "Dog": {
+        "type": "object",
+        "required": ["kind", "barks"],
+        "properties": {"kind": {"type": "string"}, "barks": {"type": "boolean"}}
+      },
+      "Cat": {
+        "type": "object",
+        "required": ["kind", "meows"],
+        "properties": {"kind": {"type": "string"}, "meows": {"type": "boolean"}}
+      }
+    }
+  }
+}

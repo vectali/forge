@@ -74,7 +74,7 @@ Use the following guidelines when implementing changes:
 
 - **OpenAPI rules**: Implement linking rules in `src/link.rs` with focused tests in `tests/parse/` showing the input document and expected model. Document the rule on the corresponding public Rust API item.
 - **Model changes**: Update the Rust API first, then update the WebAssembly Interface Type (WIT) in `src/wasm/forge.wit` and its builders in `src/wasm/types.rs`, and then update the JavaScript library in `packages/forge/src/`. Sync the WIT into the npm package with `pnpm --filter @cloudflare/forge wit` (packing rejects a stale copy). `tests/wasm.rs` verifies that native and WebAssembly model dumps match byte for byte.
-- **Built-in targets**: The CLI dispatches targets from `src/bin/forge/`. The TypeScript generator and runtime live in `src/bin/forge/ts/`. The C# generator and runtime live in `src/plugin/csharp/`.
+- **Built-in targets**: The CLI dispatches targets from `src/bin/forge/`. The TypeScript generator and runtime live in `src/bin/forge/ts/`. The native SDK generators and their runtimes live in `src/plugin/`. Run `tests/php/run.sh` with PHP and Composer to check the PHP SDK against a local server.
 
 ## Run the docs site
 

@@ -23,7 +23,7 @@ mod wasm;
 pub use json::Json;
 pub use method::{Body, Content, Location, Response};
 pub use name::Name;
-pub use plugin::{Err, File, Plugin, csharp, go, python, ts, write};
+pub use plugin::{Err, File, Plugin, csharp, go, php, python, ts, write};
 pub use security::{SecurityRequirement, SecurityScheme};
 pub use types::{Array, Discriminator, Enum, EnumValue, Field, Intersection, Number, Object, Scalar, Type, Union};
 
@@ -59,6 +59,7 @@ pub struct Forge {
 
     security_schemes: std::collections::BTreeMap<String, security::SecuritySchemeData>,
     security: List<SecurityRequirement>,
+    document_security: Span<SecurityRequirement>,
     encodings: Vec<method::PartEncodings>,
     groups: Groups,
     /// Every method, indexed by `MethodId`.
@@ -91,6 +92,11 @@ pub struct Forge {
 }
 
 impl Forge {
+    /// Returns the default security alternatives for operations.
+    pub fn security(&self) -> &[SecurityRequirement] {
+        self.security.get(self.document_security)
+    }
+
     /// Returns the security scheme declared under `name`.
     ///
     /// Local references to other security schemes are followed. An undeclared

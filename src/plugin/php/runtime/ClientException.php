@@ -1,0 +1,3 @@
+class ClientException extends ApiException
+{
+}

@@ -40,6 +40,8 @@ The following table lists the arguments and options for `forge generate`:
 | `--out <OUT>` | Output directory. Created automatically if it does not exist. |
 | `--csharp-package <ID>` | NuGet package ID and project filename for `csharp`. Defaults to `ApiSdk`. |
 | `--csharp-namespace <NAMESPACE>` | Root namespace for `csharp`. Defaults to the package ID if valid, or its PascalCase spelling. |
+| `--php-package <VENDOR/PACKAGE>` | Composer package name for the PHP target. Defaults to `forge/sdk`. |
+| `--php-namespace <NAMESPACE>` | PSR-4 namespace for the PHP target. Defaults to a namespace derived from the package name. |
 | `--help` | Prints command help. |
 
 `--input`, `--target`, and `--out` are required. `PATH` in `wasm://PATH` accepts either a relative path or an absolute path (such as `wasm:///opt/plugins/docs.wasm`).

@@ -9,6 +9,7 @@ use crate::Forge;
 
 pub mod csharp;
 pub mod go;
+pub mod php;
 pub mod python;
 pub mod ts;
 

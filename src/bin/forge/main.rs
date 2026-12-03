@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
-use forge::{Err, Forge, Plugin, go, python};
+use forge::{Err, Forge, Plugin, go, php, python};
 use strum::{EnumString, VariantNames};
 
 mod capnweb;
@@ -99,6 +99,12 @@ struct GenerateArgs {
     /// Root C# namespace (defaults to the package ID when valid).
     #[arg(long, value_name = "NAMESPACE")]
     csharp_namespace: Option<String>,
+    /// Composer package name for the PHP target (default: forge/sdk).
+    #[arg(long, value_name = "VENDOR/PACKAGE")]
+    php_package: Option<String>,
+    /// PSR-4 namespace for the PHP target (default: derived from the package name).
+    #[arg(long, value_name = "NAMESPACE")]
+    php_namespace: Option<String>,
 }
 
 /// What forge generates an SDK with.
@@ -117,6 +123,8 @@ enum Target {
     Python,
     /// The C# SDK generator.
     Csharp,
+    /// The PHP SDK generator.
+    Php,
     /// A plugin compiled to a WebAssembly component, at the path.
     #[cfg(feature = "wasm")]
     #[strum(disabled)]
@@ -207,6 +215,9 @@ fn run(args: Args) -> Result<(), Err> {
 
 /// Generates the SDK for the document at `args.input` (or `args.spec`), and writes it to `args.out`.
 fn generate(args: GenerateArgs) -> Result<(), Err> {
+    if !matches!(args.target, Target::Php) && (args.php_package.is_some() || args.php_namespace.is_some()) {
+        return Err("--php-package and --php-namespace require --target php".into());
+    }
     let input = match (args.input, args.spec) {
         (Some(input), _) => input,
         (None, Some(spec)) => {
@@ -248,6 +259,14 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
         Target::Capnweb => run_plugin(&capnweb::Generator, spec, out),
         Target::Mcp => run_plugin(&mcp::Generator, spec, out),
         Target::Python => run_plugin(&python::Generator, spec, out),
+        Target::Php => run_plugin(
+            &php::Generator::new(
+                args.php_package.as_deref().unwrap_or("forge/sdk"),
+                args.php_namespace.as_deref(),
+            )?,
+            spec,
+            out,
+        ),
         #[cfg(feature = "wasm")]
         Target::Wasm(path) => {
             // Compiling the plugin and reading the document are both slow,

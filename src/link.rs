@@ -145,6 +145,7 @@ fn build(mut doc: Doc) -> Result<Forge, Vec<String>> {
         base_url: url,
         security_schemes: doc.security_schemes,
         security: doc.security,
+        document_security: doc.document_security,
         encodings: doc.encodings,
         groups,
         methods,

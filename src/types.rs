@@ -302,7 +302,7 @@ impl<'f> Object<'f> {
             .fields
             .get(self.data.fields)
             .iter()
-            .map(move |data| Field { forge, data })
+            .map(move |data| Field::new(forge, data))
     }
 
     /// Returns the type of the values under keys other than the fields, or
@@ -323,6 +323,10 @@ impl<'f> Object<'f> {
 }
 
 impl<'f> Field<'f> {
+    pub(crate) fn new(forge: &'f Forge, data: &'f FieldData) -> Self {
+        Self { forge, data }
+    }
+
     /// Returns the property's name in the object, as it is sent.
     pub fn wire_name(self) -> &'f str {
         self.forge.strings.get(self.data.wire_name)
