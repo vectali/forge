@@ -1,0 +1,73 @@
+---
+title: Go SDK
+description: Generate a Go 1.23 SDK with typed models and requests, streaming multipart uploads, and binary downloads.
+content_type: reference
+sidebar:
+  order: 4
+---
+
+`--target go` runs the built-in Go SDK plugin. It generates one Go module that uses the Go 1.23 standard library. The output includes a client, a service per nested group, and types for requests, models, and responses.
+
+## Generate a module
+
+From a prepared OpenAPI document such as the pet store in [Get started](/start/get-started/#1-write-a-document), generate and compile the module:
+
+```sh
+forge generate --input openapi.json --target go --go-module example.com/petstore --go-package petstore --out petstore
+cd petstore
+go test ./...
+```
+
+The module path defaults to `example.com/sdk` and the package defaults to `sdk`. Set the path to the import path of the module you plan to publish. The files are generated in Go format, and Forge can generate them without a Go toolchain.
+
+## Client and requests
+
+Call `NewClient` to configure the client. The first server URL in the API description is the default. Use `WithBaseURL` if that URL is absent, relative, or needs overriding.
+
+| Option | Behavior |
+| --- | --- |
+| `WithHTTPClient(client)` | Uses a shallow copy of the supplied `http.Client`. |
+| `WithTimeout(duration)` | Sets the timeout on the client's copy. |
+| `WithHeader(name, value)` | Adds a default HTTP header. |
+| `WithBearerToken(token)` | Supplies the fallback token for declared bearer schemes. |
+| `WithCredential(scheme, token)` | Supplies a token for the named scheme. |
+| `WithAPIKey(scheme, key)` | Sends the key in the header, query parameter, or cookie declared by the named scheme. |
+| `WithBasicAuth(scheme, username, password)` | Supplies credentials for the named Basic scheme. |
+| `WithRedirectPolicy(policy)` | Enables redirects with an explicit `http.Client.CheckRedirect` callback. By default, a redirect is returned as an `*APIError`. |
+
+For a secured operation, the SDK selects the first alternative whose credentials are available. An empty alternative permits an anonymous request. The SDK uses the configured HTTP transport for mutual TLS. OAuth 2.0 and OpenID Connect take caller-supplied tokens.
+
+A dotted operation ID determines where a method appears. For example, `pets.list` becomes `client.Pets.List(ctx, request)`. Each operation takes a `context.Context`. When the operation has parameters or a body, it also takes a request struct. This example calls the pet store's list operation:
+
+```go
+client, err := petstore.NewClient()
+if err != nil {
+    return err
+}
+pets, err := client.Pets.List(ctx, petstore.PetsListRequest{
+    Limit: petstore.Ptr(int64(10)),
+})
+```
+
+Request fields use Go names, while the SDK sends path, query, header, and JSON names as written in the description. Query arrays and objects use the declared `form` explode behavior. For requests with multiple body representations, set one of the generated body fields. Non-JSON, non-multipart requests use `RawRequest` with an `io.Reader` and a media type.
+
+## Models
+
+The plugin generates Go structs for object schemas, with string-keyed maps for dictionary schemas and constants for enums of a single primitive type. Formats like `int64`, `date-time`, and `byte` map to `int64`, `time.Time`, and `[]byte`. Optional fields use pointers or JSON values with an empty representation. `Nullable[T]` distinguishes a missing optional field from `Null[T]()` and `Some(value)`.
+
+Object intersections combine fields into one struct. Complex unions preserve the underlying JSON and provide constructors and `As…` methods for their variants. Unknown shapes use `json.RawMessage`. The plugin follows Forge's schema and parameter support. [OpenAPI support](/openapi/support/)
+
+## Uploads and downloads
+
+A typed `multipart/form-data` request has a generated body struct. Use `File{Filename: name, ContentType: mediaType, Contents: reader}` to stream a file or `NewFile(name, mediaType, data)` to upload bytes. The SDK uses `encoding.contentType` or the schema's `contentMediaType` as a default when present. File arrays send repeated parts under the same wire name.
+
+An operation with only non-JSON success content returns `*BinaryResponse`. Read `Body` for the raw bytes, `ContentType` for the server's content type, and `Headers` and `StatusCode` for the remaining HTTP metadata. A single JSON success shape returns its Go type. Operations with multiple success shapes and JSON content return a generated response struct with the HTTP metadata and a field for each JSON variant. Operations whose declared success statuses have no content return only an error.
+
+## HTTP errors
+
+For an unsuccessful status, use `errors.As` to inspect the `*APIError`. Its `StatusCode`, `Body`, and `Headers` expose the server's response, including headers such as `Retry-After` or `X-Request-Id` when present. Use `Decode(&value)` to parse a JSON error body into a model.
+
+## Related resources
+
+- For the command and its flags, refer to [CLI](/reference/cli/#forge-generate).
+- For operation and field names, refer to [Method names](/openapi/naming/).

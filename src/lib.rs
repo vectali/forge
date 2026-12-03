@@ -20,9 +20,9 @@ pub mod wasm;
 #[cfg(all(feature = "library", not(feature = "wasm")))]
 mod wasm;
 pub use json::Json;
-pub use method::{Body, Content, Location, Response};
+pub use method::{Body, Content, Location, Response, SecurityRequirement, SecurityScheme};
 pub use name::Name;
-pub use plugin::{Err, File, Plugin, ts, write};
+pub use plugin::{Err, File, Plugin, go, ts, write};
 pub use types::{Array, Discriminator, Enum, EnumValue, Field, Intersection, Number, Object, Scalar, Type, Union};
 
 use arena::{List, Span, Str, Strings};
@@ -53,6 +53,9 @@ pub struct Forge {
     /// with its server variables substituted.
     pub base_url: String, // Eventually we will support servers at descendants as well.
 
+    security_schemes: std::collections::BTreeMap<String, method::SecuritySchemeData>,
+    security: List<SecurityRequirement>,
+    encodings: Vec<method::PartEncodings>,
     groups: Groups,
     /// Every method, indexed by `MethodId`.
     methods: Vec<MethodData>,
@@ -84,6 +87,24 @@ pub struct Forge {
 }
 
 impl Forge {
+    /// Returns the transport authentication scheme declared under `name`.
+    ///
+    /// Local references to other security schemes are followed. An undeclared
+    /// scheme, an unsupported scheme, or a reference that cannot be resolved
+    /// returns `None`.
+    pub fn security_scheme(&self, name: &str) -> Option<SecurityScheme<'_>> {
+        let mut scheme = self.security_schemes.get(name)?;
+        for _ in 0..self.security_schemes.len() {
+            if let Some(reference) = &scheme.reference {
+                let name = reference.strip_prefix("#/components/securitySchemes/")?;
+                scheme = self.security_schemes.get(&name.replace("~1", "/").replace("~0", "~"))?;
+            } else {
+                return scheme.transport();
+            }
+        }
+        None
+    }
+
     /// Returns every group, depth first, starting with the root: each group
     /// comes before its subgroups, and all of them before its next sibling.
     /// Siblings are sorted by name. There is always a root, so there is
@@ -484,6 +505,15 @@ impl<'f> Method<'f> {
         let i = fields.iter().position(|f| ptr::eq(f, field.data))?;
         // The `body` field, which is last, has no location.
         data.locations.get(i).copied()
+    }
+
+    /// Returns the method's security alternatives, in declaration order.
+    ///
+    /// Each alternative maps scheme names to required scopes. An empty
+    /// alternative permits anonymous access. An operation's requirements
+    /// replace the document's, including an explicit empty array.
+    pub fn security(self) -> &'f [SecurityRequirement] {
+        self.forge.security.get(self.data().security)
     }
 
     /// Returns the header parameters of the method, as an object with a
@@ -911,6 +941,7 @@ struct MethodData {
     /// Where each field of `params` is sent, in the same order, except a
     /// `body` field, which is last and has none.
     locations: Vec<Location>,
+    security: Span<SecurityRequirement>,
     /// The object of header parameters, if there are any.
     headers: Option<TypeId>,
     body: Option<BodyData>,

@@ -8,7 +8,7 @@ sidebar:
 
 A Forge plugin is a single function: Forge passes the checked [model](/concepts/the-model/) of an API, and the plugin returns the files to write. Forge parses and validates the input beforehand and writes the returned files afterward. The plugin interface receives the model rather than raw input files.
 
-Every built-in target is a plugin like any other. The TypeScript SDK generator, the Cap'n Web server generator, and the Model Context Protocol (MCP) tool generator implement the same `Plugin` trait and read the same model as custom plugins. Forge's test suite compiles the TypeScript target to WebAssembly and verifies that it emits identical output to the native build. If a built-in target is close to what you need, you can fork its source and customize it without modifying Forge itself.
+Every built-in target is a plugin like any other. The TypeScript SDK, Go SDK, Cap'n Web server, and Model Context Protocol (MCP) tool generators implement the same `Plugin` trait and read the same model as custom plugins. Forge's test suite compiles the TypeScript target to WebAssembly and verifies that it emits identical output to the native build. If a built-in target is close to what you need, you can fork its source and customize it without modifying Forge itself.
 
 ## Plugin authoring options
 

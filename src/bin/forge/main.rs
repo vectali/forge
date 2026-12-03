@@ -10,6 +10,7 @@
 //!
 //! ```text
 //! forge generate --input openapi.json --target ts --out sdk
+//! forge generate --input openapi.json --target go --out sdk
 //! forge generate --input openapi.json --target capnweb --out server
 //! forge generate --input openapi.json --target mcp --out tools
 //! forge generate --input openapi.json --target wasm://plugin.wasm --out sdk
@@ -25,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
-use forge::{Err, Forge, Plugin};
+use forge::{Err, Forge, Plugin, go};
 use strum::{EnumString, VariantNames};
 
 mod capnweb;
@@ -79,7 +80,7 @@ struct GenerateArgs {
     /// Deprecated: pass the document with `--input` (or `-i`) instead.
     #[arg(value_name = "SPEC", hide = true)]
     spec: Option<PathBuf>,
-    /// The language of the SDK: `ts` for TypeScript, `capnweb` for a Cap'n
+    /// The language of the SDK: `ts` for TypeScript, `go` for Go, `capnweb` for a Cap'n
     /// Web server of the TypeScript SDK, which it imports from `#sdk`, `mcp`
     /// for the tools of an MCP server in TypeScript, or `wasm://PATH` for the
     /// plugin compiled to a WebAssembly component at PATH.
@@ -88,6 +89,12 @@ struct GenerateArgs {
     /// The directory to write the SDK to.
     #[arg(long)]
     out: PathBuf,
+    /// Go module import path. Defaults to example.com/sdk for the Go target.
+    #[arg(long, value_name = "PATH")]
+    go_module: Option<String>,
+    /// Go package name. Defaults to sdk for the Go target.
+    #[arg(long, value_name = "NAME")]
+    go_package: Option<String>,
 }
 
 /// What forge generates an SDK with.
@@ -96,6 +103,8 @@ struct GenerateArgs {
 enum Target {
     /// The TypeScript generator.
     Ts,
+    /// The Go generator.
+    Go,
     /// The Cap'n Web server generator.
     Capnweb,
     /// The MCP generator, which generates the tools of an MCP server in TypeScript.
@@ -204,7 +213,18 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
     };
     let spec = input.as_path();
     let out = args.out.as_path();
+    if !matches!(args.target, Target::Go) && (args.go_module.is_some() || args.go_package.is_some()) {
+        return Err("--go-module and --go-package require --target go".into());
+    }
     match args.target {
+        Target::Go => run_plugin(
+            &go::Generator::new(
+                args.go_module.as_deref().unwrap_or("example.com/sdk"),
+                args.go_package.as_deref().unwrap_or("sdk"),
+            )?,
+            spec,
+            out,
+        ),
         Target::Ts => run_plugin(&ts::Generator, spec, out),
         Target::Capnweb => run_plugin(&capnweb::Generator, spec, out),
         Target::Mcp => run_plugin(&mcp::Generator, spec, out),

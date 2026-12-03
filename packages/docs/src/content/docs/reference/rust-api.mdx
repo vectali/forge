@@ -53,6 +53,7 @@ pub struct Forge {               // Default: an empty forge, whose only group is
     /* private */
 }
 impl Forge {
+    pub fn security_scheme(&self, name: &str) -> Option<SecurityScheme<'_>>;
     pub fn groups(&self) -> impl Iterator<Item = Group<'_>>; // depth first, the root first
     pub fn extension(&self, name: &str) -> Option<&Json>;
     pub fn extensions(&self) -> impl ExactSizeIterator<Item = (&str, &Json)>;
@@ -83,6 +84,7 @@ impl<'f> Method<'f> {           // Copy, Eq, Hash
     pub fn request(self) -> Option<Type<'f>>;
     pub fn location(self, field: Field<'f>) -> Option<Location>;
     pub fn headers(self) -> Option<Object<'f>>;
+    pub fn security(self) -> &'f [SecurityRequirement];
     pub fn body(self) -> Option<Body<'f>>;
     pub fn responses(self) -> impl ExactSizeIterator<Item = Response<'f>>;
     pub fn errors(self) -> impl ExactSizeIterator<Item = Response<'f>>;
@@ -108,6 +110,9 @@ pub enum Availability { Alpha, Beta, Preview, GenerallyAvailable, Deprecated }
 impl Availability { pub fn as_str(self) -> &'static str; }
 
 pub enum Location { Path, Query { exploded: bool } }
+
+pub type SecurityRequirement = std::collections::BTreeMap<String, Vec<String>>;
+pub enum SecurityScheme<'f> { Bearer, Basic, Header(&'f str), Query(&'f str), Cookie(&'f str), MutualTls }
 ```
 
 ### Bodies and responses
@@ -135,6 +140,7 @@ impl<'f> Content<'f> {
     pub fn media_type(self) -> &'f str;
     pub fn description(self) -> &'f str;
     pub fn is_json(self) -> bool;
+    pub fn part_content_type(self, name: &str) -> Option<&'f str>;
     pub fn ty(self) -> Type<'f>;
     pub fn extension(self, name: &str) -> Option<&'f Json>;
     pub fn extensions(self) -> impl ExactSizeIterator<Item = (&'f str, &'f Json)>;
@@ -176,6 +182,7 @@ impl<'f> Object<'f> {
 
 impl<'f> Field<'f> {
     pub fn wire_name(self) -> &'f str;
+    pub fn content_media_type(self) -> Option<&'f str>;
     pub fn name(self) -> &'f Name;
     pub fn is_required(self) -> bool;
     pub fn ty(self) -> Type<'f>;
@@ -263,6 +270,10 @@ pub struct WasmFile {           // implements File
     pub content: Vec<u8>,
 }
 ```
+
+## forge::go
+
+`forge::go::Generator` implements `Plugin` and emits files for the [Go SDK](/targets/go/). Construct it with `Generator::new(module, package)` or use `Generator::default()` for the module `example.com/sdk` and package `sdk`.
 
 ## forge::ts
 

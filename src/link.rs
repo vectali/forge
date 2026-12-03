@@ -46,7 +46,7 @@ use openapi::{
 /// `x-forge-method-name`, by an `operationId` such as `pets.list`, or
 /// `listPets` for a method of the root, as
 /// [`Method::name`](crate::Method::name) says. Webhooks, callbacks,
-/// response headers, cookie parameters and security are ignored. The
+/// response headers and cookie parameters are ignored. The
 /// extensions forge does not read are kept for plugins, as
 /// [`Forge::extensions`](crate::Forge::extensions) and the other handles'
 /// `extensions` say, except those of path items, which are ignored too.
@@ -142,6 +142,9 @@ fn build(mut doc: Doc) -> Result<Forge, Vec<String>> {
         description: description(&info),
         version: info.version,
         base_url: url,
+        security_schemes: doc.security_schemes,
+        security: doc.security,
+        encodings: doc.encodings,
         groups,
         methods,
         models,
@@ -739,6 +742,7 @@ impl<'d> Builder<'d> {
                     deprecated: false,
                     read_only: false,
                     sensitive: false,
+                    content_media_type: Str::default(),
                     default: None,
                     extensions: Span::default(),
                 });
@@ -768,6 +772,7 @@ impl<'d> Builder<'d> {
             request,
             params,
             locations,
+            security: operation.security.unwrap_or(doc.document_security),
             headers,
             body,
             responses,
@@ -861,6 +866,7 @@ impl<'d> Builder<'d> {
                     deprecated: false,
                     read_only: false,
                     sensitive: false,
+                    content_media_type: Str::default(),
                     default: None,
                     extensions: Span::default(),
                 },
@@ -1023,6 +1029,7 @@ impl<'d> Builder<'d> {
             deprecated,
             read_only: false,
             sensitive: self.schema_flags(param.schema).sensitive,
+            content_media_type: Str::default(),
             default: self.schema_default(param.schema),
             extensions,
         }
@@ -1239,6 +1246,7 @@ impl<'d> Builder<'d> {
             }
             contents.push(ContentData {
                 media_type: self.strings.push(media_type),
+                encoding: object.encoding,
                 ty,
                 description: self.strings.push(description),
                 extensions,
@@ -1755,6 +1763,7 @@ impl<'d> Builder<'d> {
             }
             let description = self.schema_description(property);
             let flags = self.schema_flags(property);
+            let media_type = self.content_media_type(property);
             let name = self.field_name(extension, wire_name);
             self.start_extensions(Span::default());
             let ty = self.ty(property);
@@ -1768,6 +1777,7 @@ impl<'d> Builder<'d> {
                 deprecated,
                 read_only: flags.read_only,
                 sensitive: flags.sensitive,
+                content_media_type: self.strings.push(media_type),
                 default: self.schema_default(property),
                 extensions,
             });
@@ -2075,6 +2085,27 @@ impl<'d> Builder<'d> {
             }
         }
         None
+    }
+
+    fn content_media_type(&self, mut schema: Schema) -> &'d str {
+        for _ in 0..64 {
+            let Schema::Object(id) = schema else { break };
+            let object = self.doc.get(id);
+            if !object.content_media_type.is_empty() && (!self.v30 || object.reference.is_empty()) {
+                return self.doc.str(object.content_media_type);
+            }
+            if !object.reference.is_empty() {
+                let Ok((target, _)) = self.resolve(self.doc.str(object.reference)) else {
+                    break;
+                };
+                schema = target;
+            } else if let Some(items) = object.items {
+                schema = items;
+            } else {
+                break;
+            }
+        }
+        ""
     }
 
     /// Returns the description of `schema`, as a field gives it: its own
