@@ -79,7 +79,8 @@ struct GenerateArgs {
     /// Deprecated: pass the document with `--input` (or `-i`) instead.
     #[arg(value_name = "SPEC", hide = true)]
     spec: Option<PathBuf>,
-    /// The language of the SDK: `ts` for TypeScript, `capnweb` for a Cap'n
+    /// The language of the SDK: `ts` for TypeScript, `csharp` for .NET,
+    /// `capnweb` for a Cap'n
     /// Web server of the TypeScript SDK, which it imports from `#sdk`, `mcp`
     /// for the tools of an MCP server in TypeScript, or `wasm://PATH` for the
     /// plugin compiled to a WebAssembly component at PATH.
@@ -88,6 +89,12 @@ struct GenerateArgs {
     /// The directory to write the SDK to.
     #[arg(long)]
     out: PathBuf,
+    /// NuGet package ID for the csharp target (default: ApiSdk).
+    #[arg(long, value_name = "ID")]
+    csharp_package: Option<String>,
+    /// Root C# namespace (defaults to the package ID when valid).
+    #[arg(long, value_name = "NAMESPACE")]
+    csharp_namespace: Option<String>,
 }
 
 /// What forge generates an SDK with.
@@ -100,6 +107,8 @@ enum Target {
     Capnweb,
     /// The MCP generator, which generates the tools of an MCP server in TypeScript.
     Mcp,
+    /// The C# SDK generator.
+    Csharp,
     /// A plugin compiled to a WebAssembly component, at the path.
     #[cfg(feature = "wasm")]
     #[strum(disabled)]
@@ -204,7 +213,18 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
     };
     let spec = input.as_path();
     let out = args.out.as_path();
+    if !matches!(args.target, Target::Csharp) && (args.csharp_package.is_some() || args.csharp_namespace.is_some()) {
+        return Err("C# options require --target csharp".into());
+    }
     match args.target {
+        Target::Csharp => run_plugin(
+            &forge::csharp::Generator::new(
+                args.csharp_package.unwrap_or_else(|| "ApiSdk".into()),
+                args.csharp_namespace,
+            )?,
+            spec,
+            out,
+        ),
         Target::Ts => run_plugin(&ts::Generator, spec, out),
         Target::Capnweb => run_plugin(&capnweb::Generator, spec, out),
         Target::Mcp => run_plugin(&mcp::Generator, spec, out),

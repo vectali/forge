@@ -264,6 +264,10 @@ pub struct WasmFile {           // implements File
 }
 ```
 
+## forge::csharp
+
+`forge::csharp::Generator` implements `Plugin` for the [C# SDK target](/targets/csharp/). Create it with a package ID and optional namespace, then pass its generated files to `forge::write`.
+
 ## forge::ts
 
 `forge::ts` provides the Rust TypeScript printer: `Module`, `Ident`, `File` (which implements `forge::File`), `Fragment`, the `Print` trait, `join`, `PREAMBLE`, and the `p!` and `frag!` macros. For usage details, refer to [TypeScript printer](/plugins/ts-printer/), whose JavaScript API mirrors `forge::ts`.

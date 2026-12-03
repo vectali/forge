@@ -34,8 +34,10 @@ The following table lists the arguments and options for `forge generate`:
 | Argument | Description |
 | --- | --- |
 | `-i`, `--input <SPEC>` | Path to the prepared, self-contained OpenAPI JSON document, or `-` to read from standard input. |
-| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `capnweb` for a Cap'n Web server over that SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
+| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `csharp` for the [C# SDK](/targets/csharp/), `capnweb` for a Cap'n Web server over that SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
 | `--out <OUT>` | Output directory. Created automatically if it does not exist. |
+| `--csharp-package <ID>` | NuGet package ID and project filename for `csharp`. Defaults to `ApiSdk`. |
+| `--csharp-namespace <NAMESPACE>` | Root namespace for `csharp`. Defaults to the package ID if valid, or its PascalCase spelling. |
 | `--help` | Prints command help. |
 
 `--input`, `--target`, and `--out` are required. `PATH` in `wasm://PATH` accepts either a relative path or an absolute path (such as `wasm:///opt/plugins/docs.wasm`).
@@ -46,6 +48,7 @@ Example invocations:
 
 ```sh
 forge generate --input openapi.json --target ts --out sdk
+forge generate --input openapi.json --target csharp --out sdk-dotnet
 forge generate --input - --target mcp --out tools < openapi.json
 forge generate --input openapi.json --target wasm://plugin.wasm --out out
 ```

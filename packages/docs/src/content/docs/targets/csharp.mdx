@@ -1,0 +1,69 @@
+---
+title: C# SDK
+description: Generate a typed .NET 8 SDK with the Forge C# target.
+content_type: reference
+sidebar:
+  order: 4
+---
+
+The `csharp` target generates a .NET 8 class library with nullable reference types. The SDK uses `HttpClient` and `System.Text.Json` from .NET. Like every built-in target, it is a plugin built into the Forge binary.
+
+Generate and build the project from a prepared OpenAPI document:
+
+```sh
+forge generate --input openapi.json --target csharp --out sdk \
+  --csharp-package Example.Sdk --csharp-namespace Example.Api
+dotnet build sdk/Example.Sdk.csproj
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--csharp-package` | `ApiSdk` | NuGet package ID and project filename. |
+| `--csharp-namespace` | The package ID if it is a valid C# namespace, or its PascalCase spelling. | Namespace for the generated client, requests, and models. |
+
+## Client
+
+Add a project reference to the generated `.csproj`. A dotted operation ID becomes a method on a resource client. For example, `artifacts.get` becomes `client.Artifacts.GetAsync`.
+
+```csharp
+using Example.Api;
+
+using var client = new Client(new ClientOptions
+{
+    BaseUrl = "https://api.example.com",
+    BearerToken = Environment.GetEnvironmentVariable("API_TOKEN"),
+});
+
+var artifact = await client.Artifacts.GetAsync(new ArtifactsGetRequest
+{
+    ArtifactId = "a1",
+});
+```
+
+Each operation takes a request class with `init` properties and an optional `CancellationToken`. For operations with only optional inputs, you can omit the request. Set path, query, header, and request body values on the request. Forge uses wire names to send them.
+
+| `ClientOptions` property | Behavior |
+| --- | --- |
+| `BaseUrl` | Defaults to the first server URL from the Forge model. Provide an absolute HTTP or HTTPS URL if the document has a relative server URL or omits servers. |
+| `Timeout` | Defaults to 100 seconds and covers sending the request and reading the response body. |
+| `BearerToken` | Sets the `Authorization` header with the `Bearer` scheme. |
+| `Credentials` | Accepts `ApiKey` values with explicit header or query names and locations. |
+| `DefaultHeaders` | Sets headers for all requests. Operation headers supplied on a request take precedence. |
+| `HttpClient` | Uses a caller-owned instance. Configure its handler with `AllowAutoRedirect = false` before passing it to Forge. |
+| `AllowAutoRedirect` | Defaults to `false`. Set it to `true` for the SDK to follow same-origin redirects on GET and HEAD requests without a body. |
+
+## Models and responses
+
+Generated models keep the OpenAPI wire names in JSON, and the serializer skips unknown properties by default. String and numeric enums are extensible record structs. They expose named constants and preserve serialized values that the document does not list. Optional nullable properties use `Optional<T>` to distinguish omission from an explicit null. A generated union provides typed variants and an `Unknown` variant that preserves unmatched JSON.
+
+JSON responses return the declared model or value. A response with no body returns `Task` when all success responses are empty. Operations with different success shapes return a result record with typed variants. Non-JSON response bodies return `BinaryResponse` with `Data`, `StatusCode`, `ContentType`, and `Headers`.
+
+For multipart uploads, initialize file properties with `new FileUpload(bytes, fileName, contentType)` or pass a readable stream in place of `bytes`. Keep the stream open until the operation completes and dispose it when you finish with it.
+
+HTTP failures throw `ApiException` with the status code, response headers, and body bytes. When Forge has a JSON error schema, the exception exposes the decoded payload through `Details` if decoding succeeds. Catch `RateLimitException` for HTTP 429 responses. The exception message contains the HTTP status code.
+
+## Related resources
+
+- [CLI options](/reference/cli/#forge-generate)
+- [OpenAPI support](/openapi/support/)
+- [Names in the Forge model](/concepts/names/)
