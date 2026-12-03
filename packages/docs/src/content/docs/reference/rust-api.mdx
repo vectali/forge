@@ -54,6 +54,7 @@ pub struct Forge {               // Default: an empty forge, whose only group is
     /* private */
 }
 impl Forge {
+    pub fn security_schemes(&self) -> Option<&Json>;
     pub fn groups(&self) -> impl Iterator<Item = Group<'_>>; // depth first, the root first
     pub fn security(&self) -> &[SecurityRequirement];
     pub fn security_scheme(&self, name: &str) -> Option<SecurityScheme<'_>>;
@@ -91,6 +92,7 @@ impl<'f> Method<'f> {           // Copy, Eq, Hash
     pub fn body(self) -> Option<Body<'f>>;
     pub fn responses(self) -> impl ExactSizeIterator<Item = Response<'f>>;
     pub fn errors(self) -> impl ExactSizeIterator<Item = Response<'f>>;
+    pub fn security(self) -> Option<&'f Json>;
     pub fn extension(self, name: &str) -> Option<&'f Json>;
     pub fn extensions(self) -> impl ExactSizeIterator<Item = (&'f str, &'f Json)>;
 }
@@ -117,10 +119,7 @@ pub enum Location { Path, Query { exploded: bool } }
 pub type SecurityRequirement = std::collections::BTreeMap<String, Vec<String>>;
 ```
 
-### Parameters and security
-
-`Method::parameters()` yields each path and query parameter with its `Location`, without the body.
-`Method::security()` yields the effective security alternatives, and `Forge::security()` yields the document defaults. A `SecurityRequirement` maps scheme names to required scopes or roles. `Forge::security_scheme(name)` returns how the declared scheme sends credentials.
+`Method::parameters()` yields each path and query parameter with its `Location`.
 
 ### Bodies and responses
 
@@ -156,7 +155,7 @@ impl<'f> Content<'f> {
 
 ### Security
 
-`Forge::security` exposes the document defaults. `Method::security` exposes the alternatives effective on that operation. Each alternative lists the required scheme names and their scopes or roles. An empty requirement allows anonymous access.
+`Forge::security` exposes the document defaults. `Method::security` exposes the alternatives effective on that operation. Each alternative lists the required scheme names and their scopes or roles. An empty requirement allows anonymous access. An operation with an empty list of alternatives clears the document defaults. `Forge::security_scheme(name)` resolves the named scheme.
 
 ```rust
 pub enum SecurityScheme<'f> {

@@ -1,0 +1,78 @@
+---
+title: Java SDK
+description: Generate a Java 11 Maven project with typed requests, immutable models, and an HTTP runtime.
+content_type: reference
+sidebar:
+  order: 9
+---
+
+The built-in Java target is a Forge plugin that generates a Java 11 Maven project. The SDK uses the JDK's HTTP client and a JSON codec included in the generated sources.
+
+## Generate the SDK
+
+Pass a prepared OpenAPI document to the Java target:
+
+```sh
+forge generate --input openapi.json --target java --out sdk \
+  --java-group example --java-artifact documents-client --java-package example.sdk
+```
+
+The project includes a POM with Java release 11 and zero dependencies. The Maven version comes from OpenAPI's `info.version`, with characters outside ASCII letters, digits, and `._+-` replaced with hyphens. Build the project with `mvn package` from the output directory, or compile the source files with a JDK:
+
+```sh
+find sdk/src/main/java -name '*.java' -print0 | xargs -0 javac --release 11 -Xlint:all -Werror -d classes
+```
+
+## Client and requests
+
+Construct a `Client` with `ClientOptions.builder()`. The following example calls a `health` operation with a JSON response whose object contains an `ok` field:
+
+```java
+import example.sdk.Client;
+import example.sdk.ClientOptions;
+import example.sdk.models.Health;
+import java.io.IOException;
+
+public class Example {
+    public static boolean healthy(String baseUrl) throws IOException, InterruptedException {
+        Client client = new Client(ClientOptions.builder()
+            .baseUrl(baseUrl)
+            .build());
+        Health health = client.health();
+        return health.ok();
+    }
+}
+```
+
+| Option | Behavior |
+| --- | --- |
+| `baseUrl` | Defaults to the first OpenAPI server URL. Supply an absolute HTTP or HTTPS URL when the document omits a server or uses a relative URL. |
+| `timeout` | Sets the timeout for each HTTP request. Defaults to 30 seconds. |
+| `httpClient` | Reuses a supplied `HttpClient` with redirect policy `NEVER`. |
+| `bearerToken` | Sets the token for declared HTTP bearer, OAuth 2.0, or OpenID Connect security schemes. |
+| `apiKey` | Sets an API key for declared header, query, or cookie schemes. Pass a scheme name and key to set an individual key. |
+| `defaultHeaders` | Adds headers to each operation. Headers supplied by the operation take precedence. |
+| `allowRedirects` | Defaults to false. When enabled, follows up to five redirects within the original scheme, host, and effective port. |
+
+Forge groups become client accessors. For example, `documents.create` becomes `client.documents().create(request)`. Each operation has a request builder in the `requests` package. When all inputs are optional, the client can also expose a no-argument overload.
+
+Path, query, and header parameters have named setters. JSON and raw request bodies use a body setter. When an operation accepts several media types, set the body for one media type. Multipart object schemas get setters for individual parts. Pass a `FileUpload` for a binary part. `ofBytes` copies the input and `ofInputStream` takes a supplier of fresh streams. The client closes the streams and buffers multipart bodies before sending them.
+
+Generated credential handling uses the operation's effective OpenAPI security requirements. Apps can supply credentials for other schemes through client options such as default headers or a configured HTTP client. Operation methods are synchronous and declare `IOException` and `InterruptedException`.
+
+## Models and responses
+
+The `models` package contains immutable classes with record-style accessors. Builders require fields marked required. Optional accessors return `null` when absent, and their `has...` methods distinguish an omitted field from an explicit null. JSON request serialization omits read-only properties.
+
+Decoders ignore unknown properties on fixed-field objects. Schemas that declare additional properties expose those values as a map. String enums generate value classes with constants for known values and an `of(String)` factory that accepts additional values.
+
+Composed object schemas expose the combined fields where Forge can merge them. Other intersections expose typed views of their parts. A union uses a discriminator when supplied or tries its members in a deterministic order. An operation with several distinct success body types returns a result with typed variant accessors. A successful response without a body returns `null` if other statuses have a body.
+
+Binary downloads return a `BinaryResponse` with raw bytes, status, content type, and headers. An unsuccessful status raises `ApiException` with the raw body and headers. If the declared JSON error body decodes successfully, `details(Model.class)` returns the typed details. HTTP 429 raises `RateLimitException`.
+
+For the OpenAPI features available to the Java target, refer to [OpenAPI support](/openapi/support/).
+
+## Related resources
+
+- For Java generator flags, refer to [CLI](/reference/cli/#forge-generate).
+- For target selection, refer to [Targets](/targets/overview/).

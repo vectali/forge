@@ -13,6 +13,7 @@
 //! forge generate --input openapi.json --target go --out sdk
 //! forge generate --input openapi.json --target python --out sdk
 //! forge generate --input openapi.json --target ruby --out sdk
+//! forge generate --input openapi.json --target java --out sdk
 //! forge generate --input openapi.json --target capnweb --out server
 //! forge generate --input openapi.json --target mcp --out tools
 //! forge generate --input openapi.json --target wasm://plugin.wasm --out sdk
@@ -82,7 +83,9 @@ struct GenerateArgs {
     /// Deprecated: pass the document with `--input` (or `-i`) instead.
     #[arg(value_name = "SPEC", hide = true)]
     spec: Option<PathBuf>,
-    /// The target plugin. Refer to the target list in the documentation.
+    /// The target plugin. SDKs: `ts`, `go`, `python`, `csharp`, `php`, `ruby`, or `java`.
+    /// Use `capnweb` for a Cap'n Web server over the TypeScript SDK, `mcp` for
+    /// MCP tools, or `wasm://PATH` for a plugin compiled to WebAssembly.
     #[arg(long, value_parser = Target::parse)]
     target: Target,
     /// The directory to write the SDK to.
@@ -112,6 +115,15 @@ struct GenerateArgs {
     /// The top-level Ruby module (defaults to the gem name in PascalCase).
     #[arg(long, value_name = "NAME")]
     ruby_module: Option<String>,
+    /// Maven group ID for the Java target (default: org.example).
+    #[arg(long, value_name = "GROUP")]
+    java_group: Option<String>,
+    /// Maven artifact ID for the Java target (default: api-client).
+    #[arg(long, value_name = "ARTIFACT")]
+    java_artifact: Option<String>,
+    /// Package for the Java target (default: org.example.client).
+    #[arg(long, value_name = "PACKAGE")]
+    java_package: Option<String>,
 }
 
 /// What forge generates an SDK with.
@@ -134,6 +146,8 @@ enum Target {
     Php,
     /// The Ruby SDK gem generator.
     Ruby,
+    /// The Java SDK generator.
+    Java,
     /// A plugin compiled to a WebAssembly component, at the path.
     #[cfg(feature = "wasm")]
     #[strum(disabled)]
@@ -239,6 +253,11 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
         // Unreachable: clap's ArgGroup requires one of `--input` or the positional `<SPEC>`.
         (None, None) => return Err("either `--input <SPEC>` or a positional <SPEC> is required".into()),
     };
+    if !matches!(args.target, Target::Java)
+        && (args.java_group.is_some() || args.java_artifact.is_some() || args.java_package.is_some())
+    {
+        return Err("Java options require --target java".into());
+    }
     let spec = input.as_path();
     let out = args.out.as_path();
     if !matches!(args.target, Target::Go) && (args.go_module.is_some() || args.go_package.is_some()) {
@@ -276,6 +295,15 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
             out,
         ),
         Target::Ts => run_plugin(&ts::Generator, spec, out),
+        Target::Java => {
+            let defaults = forge::java::Generator::default();
+            let plugin = forge::java::Generator {
+                group: args.java_group.unwrap_or(defaults.group),
+                artifact: args.java_artifact.unwrap_or(defaults.artifact),
+                package: args.java_package.unwrap_or(defaults.package),
+            };
+            run_plugin(&plugin, spec, out)
+        }
         Target::Capnweb => run_plugin(&capnweb::Generator, spec, out),
         Target::Mcp => run_plugin(&mcp::Generator, spec, out),
         Target::Python => run_plugin(&python::Generator, spec, out),

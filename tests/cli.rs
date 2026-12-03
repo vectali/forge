@@ -492,3 +492,42 @@ fn ruby_options_require_the_ruby_target() {
     ));
     assert!(error.contains("require --target ruby"), "{error}");
 }
+
+#[test]
+fn java() {
+    let out = std::env::temp_dir().join(format!("forge-cli-java-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let common = [
+        "--input",
+        "-",
+        "--out",
+        out.to_str().unwrap(),
+        "--java-package",
+        "test.sdk",
+    ];
+    let result = generate(
+        &[
+            common.as_slice(),
+            &[
+                "--target",
+                "java",
+                "--java-group",
+                "test",
+                "--java-artifact",
+                "test-sdk",
+            ],
+        ]
+        .concat(),
+        SPEC,
+    );
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let pom = std::fs::read_to_string(out.join("pom.xml")).unwrap();
+    assert!(pom.contains("<artifactId>test-sdk</artifactId>"));
+    assert!(out.join("src/main/java/test/sdk/Client.java").is_file());
+    assert!(out.join("src/main/java/test/sdk/requests/AGetRequest.java").is_file());
+    std::fs::remove_dir_all(&out).unwrap();
+
+    let err = failure(generate(&[common.as_slice(), &["--target", "ts"]].concat(), SPEC));
+    assert!(err.contains("Java options require --target java"), "{err}");
+    assert!(!out.exists());
+}
