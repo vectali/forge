@@ -100,17 +100,23 @@ impl Forge {
     /// Returns the security scheme declared under `name`.
     ///
     /// Local references to other security schemes are followed. An undeclared
-    /// scheme or a reference that cannot be resolved
-    /// returns `None`.
+    /// scheme or an unresolvable reference returns `None`.
     pub fn security_scheme(&self, name: &str) -> Option<SecurityScheme<'_>> {
         let mut scheme = self.security_schemes.get(name)?;
         for _ in 0..self.security_schemes.len() {
-            if let Some(reference) = &scheme.reference {
-                let name = reference.strip_prefix("#/components/securitySchemes/")?;
-                scheme = self.security_schemes.get(&name.replace("~1", "/").replace("~0", "~"))?;
-            } else {
+            let Some(reference) = &scheme.reference else {
                 return Some(scheme.get());
+            };
+            let mut segments = link::pointer(reference).ok()?;
+            if segments.next().as_deref() != Some("components") || segments.next().as_deref() != Some("securitySchemes")
+            {
+                return None;
             }
+            let name = segments.next()?;
+            if segments.next().is_some() {
+                return None;
+            }
+            scheme = self.security_schemes.get(name.as_ref())?;
         }
         None
     }
@@ -507,15 +513,10 @@ impl<'f> Method<'f> {
             Some(TypeData::Object(object)) => self.forge.fields.get(object.fields),
             _ => &[],
         };
-        fields.iter().zip(&data.locations).map(move |(data, &location)| {
-            (
-                Field {
-                    forge: self.forge,
-                    data,
-                },
-                location,
-            )
-        })
+        fields
+            .iter()
+            .zip(data.locations.iter().copied())
+            .map(move |(data, location)| (Field::new(self.forge, data), location))
     }
 
     /// Returns where `field` is sent, or `None` if it is not a parameter

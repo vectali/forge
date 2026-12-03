@@ -192,7 +192,7 @@
   "components": {
     "securitySchemes": {
       "token": { "type": "http", "scheme": "Bearer" },
-      "key-header": { "$ref": "#/components/securitySchemes/header" },
+      "key-header": { "$ref": "#/components/securitySchemes/he%61der" },
       "header": { "type": "apiKey", "in": "header", "name": "X-API-Key" },
       "key-query": { "type": "apiKey", "in": "query", "name": "access key" }
     },

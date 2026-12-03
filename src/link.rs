@@ -2392,7 +2392,7 @@ fn name_of(doc: &Doc, extension: Str) -> Option<Name> {
 
 /// Returns the segments of `reference`, a JSON pointer into this document
 /// such as `#/components/schemas/Pet`, decoded, or an error.
-fn pointer(reference: &str) -> Result<impl Iterator<Item = Cow<'_, str>>, String> {
+pub(super) fn pointer(reference: &str) -> Result<impl Iterator<Item = Cow<'_, str>>, String> {
     let Some(fragment) = reference.strip_prefix('#') else {
         return Err(format!(
             "$ref {reference:?} is to another document, which is not covered"

@@ -56,7 +56,7 @@ pub(super) fn client<'f>(forge: &'f Forge, models: &mut Models<'f>) -> String {
         }
         for (method, name, hint, constant) in methods {
             body.push('\n');
-            let response = operation(&mut constants, models, method, &hint, &constant);
+            let response = operation(&mut constants, models, forge, method, &hint, &constant);
             method_source(&mut body, models, method, &name, &hint, &constant, &response);
         }
         body.push_str("\n\n");
@@ -112,7 +112,14 @@ fn constructor(out: &mut String, base_url: &str) {
     );
 }
 
-fn operation<'f>(out: &mut String, models: &mut Models<'f>, method: Method<'f>, hint: &str, constant: &str) -> String {
+fn operation<'f>(
+    out: &mut String,
+    models: &mut Models<'f>,
+    forge: &Forge,
+    method: Method<'f>,
+    hint: &str,
+    constant: &str,
+) -> String {
     line(out, 0, format_args!("{constant} = Operation("));
     line(
         out,
@@ -185,7 +192,7 @@ fn operation<'f>(out: &mut String, models: &mut Models<'f>, method: Method<'f>, 
             }
             line(out, 2, "(");
             for name in requirement.keys() {
-                let (kind, wire) = match method.forge.security_scheme(name) {
+                let (kind, wire) = match forge.security_scheme(name) {
                     Some(SecurityScheme::Http(scheme)) if scheme.eq_ignore_ascii_case("bearer") => ("bearer", ""),
                     Some(SecurityScheme::OAuth2 | SecurityScheme::OpenIdConnect) => ("bearer", ""),
                     Some(SecurityScheme::ApiKey {
