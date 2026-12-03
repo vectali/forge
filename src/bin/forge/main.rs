@@ -10,6 +10,7 @@
 //!
 //! ```text
 //! forge generate --input openapi.json --target ts --out sdk
+//! forge generate --input openapi.json --target ruby --out sdk
 //! forge generate --input openapi.json --target capnweb --out server
 //! forge generate --input openapi.json --target mcp --out tools
 //! forge generate --input openapi.json --target wasm://plugin.wasm --out sdk
@@ -79,15 +80,20 @@ struct GenerateArgs {
     /// Deprecated: pass the document with `--input` (or `-i`) instead.
     #[arg(value_name = "SPEC", hide = true)]
     spec: Option<PathBuf>,
-    /// The language of the SDK: `ts` for TypeScript, `capnweb` for a Cap'n
-    /// Web server of the TypeScript SDK, which it imports from `#sdk`, `mcp`
-    /// for the tools of an MCP server in TypeScript, or `wasm://PATH` for the
-    /// plugin compiled to a WebAssembly component at PATH.
+    /// The target plugin: `ts` for TypeScript, `ruby` for Ruby, `capnweb` for
+    /// a Cap'n Web server over the TypeScript SDK, `mcp` for TypeScript MCP
+    /// tools, or `wasm://PATH` for a WebAssembly component.
     #[arg(long, value_parser = Target::parse)]
     target: Target,
     /// The directory to write the SDK to.
     #[arg(long)]
     out: PathBuf,
+    /// The Ruby gem name (defaults to the API title in snake_case).
+    #[arg(long, value_name = "NAME")]
+    ruby_gem: Option<String>,
+    /// The top-level Ruby module (defaults to the gem name in PascalCase).
+    #[arg(long, value_name = "NAME")]
+    ruby_module: Option<String>,
 }
 
 /// What forge generates an SDK with.
@@ -100,6 +106,8 @@ enum Target {
     Capnweb,
     /// The MCP generator, which generates the tools of an MCP server in TypeScript.
     Mcp,
+    /// The Ruby SDK gem generator.
+    Ruby,
     /// A plugin compiled to a WebAssembly component, at the path.
     #[cfg(feature = "wasm")]
     #[strum(disabled)]
@@ -204,7 +212,18 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
     };
     let spec = input.as_path();
     let out = args.out.as_path();
+    if !matches!(args.target, Target::Ruby) && (args.ruby_gem.is_some() || args.ruby_module.is_some()) {
+        return Err("--ruby-gem and --ruby-module require --target ruby".into());
+    }
     match args.target {
+        Target::Ruby => run_plugin(
+            &forge::ruby::Generator {
+                gem: args.ruby_gem,
+                module: args.ruby_module,
+            },
+            spec,
+            out,
+        ),
         Target::Ts => run_plugin(&ts::Generator, spec, out),
         Target::Capnweb => run_plugin(&capnweb::Generator, spec, out),
         Target::Mcp => run_plugin(&mcp::Generator, spec, out),

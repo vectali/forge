@@ -1,6 +1,6 @@
 ---
 title: Rust API
-description: The cloudflare-forge Rust crate exposes feature flags, public model types, plugin traits, a WebAssembly host, and a TypeScript printer module.
+description: The cloudflare-forge Rust crate exposes feature flags, public model types, plugin traits, a WebAssembly host, a TypeScript printer, and a Ruby SDK generator.
 content_type: reference
 sidebar:
   order: 2
@@ -267,6 +267,10 @@ pub struct WasmFile {           // implements File
 ## forge::ts
 
 `forge::ts` provides the Rust TypeScript printer: `Module`, `Ident`, `File` (which implements `forge::File`), `Fragment`, the `Print` trait, `join`, `PREAMBLE`, and the `p!` and `frag!` macros. For usage details, refer to [TypeScript printer](/plugins/ts-printer/), whose JavaScript API mirrors `forge::ts`.
+
+## forge::ruby
+
+`forge::ruby::Generator` implements `forge::Plugin` and emits the same gem as the [Ruby target](/targets/ruby/). Its optional `gem` and `module` fields set the gem and module names. Use `Generator::default()` for the CLI defaults.
 
 ## Related resources
 

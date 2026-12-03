@@ -34,7 +34,9 @@ The following table lists the arguments and options for `forge generate`:
 | Argument | Description |
 | --- | --- |
 | `-i`, `--input <SPEC>` | Path to the prepared, self-contained OpenAPI JSON document, or `-` to read from standard input. |
-| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `capnweb` for a Cap'n Web server over that SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
+| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `ruby` for the [Ruby SDK](/targets/ruby/), `capnweb` for a Cap'n Web server over the TypeScript SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
+| `--ruby-gem <NAME>` | Ruby gem name. Defaults to the API title in snake_case. Requires `--target ruby`. |
+| `--ruby-module <NAME>` | Top-level Ruby module. Defaults to the gem name in PascalCase. Requires `--target ruby`. |
 | `--out <OUT>` | Output directory. Created automatically if it does not exist. |
 | `--help` | Prints command help. |
 
