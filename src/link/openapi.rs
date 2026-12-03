@@ -17,7 +17,7 @@
 //! Request Body Object, a Response Object, a Media Type Object and a Schema
 //! Object. They are the one part of a document kept without being read.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -25,9 +25,10 @@ use serde::Deserialize;
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
 use super::read::{Keys, first, keys};
-use crate::Name;
 use crate::arena::{Id, List, Span, Str, Strings};
 use crate::json::{self, Json};
+use crate::security::Scheme;
+use crate::{Name, SecurityRequirement};
 
 /// An OpenAPI document: the fields of the OpenAPI Object at its root, and
 /// the arenas of the objects in it.
@@ -44,6 +45,9 @@ pub(super) struct Doc {
     /// extensions.
     pub(super) paths: Span<(Str, Id<PathItem>)>,
     pub(super) components: Components,
+    pub(super) security_schemes: BTreeMap<String, Scheme>,
+    pub(super) security: Span<SecurityRequirement>,
+    pub(super) security_requirements: List<SecurityRequirement>,
     pub(super) commands: Commands,
     /// The extensions of the OpenAPI Object that are not read, in
     /// `extensions`.
@@ -237,6 +241,7 @@ pub(super) struct Operation {
     pub(super) summary: Str,
     pub(super) description: Str,
     pub(super) deprecated: bool,
+    pub(super) security: Option<Span<SecurityRequirement>>,
     pub(super) parameters: Span<Id<Parameter>>,
     pub(super) request_body: Option<Id<RequestBody>>,
     /// Each response by status, in the order they are written, leaving
@@ -1121,6 +1126,7 @@ keys! {
         Paths = "paths",
         Components = "components",
         Commands = "x-forge-commands",
+        Security = "security",
     }
 }
 
@@ -1149,6 +1155,7 @@ impl<'de> Visitor<'de> for DocumentVisitor<'_> {
                 DocumentKey::Components => {
                     doc.components = map.next_value_seed(seed::<Components>(doc))?;
                 }
+                DocumentKey::Security => doc.security = read_security(doc, &mut map)?,
                 DocumentKey::Commands => doc.commands = map.next_value()?,
                 DocumentKey::Other => skip(&mut map)?,
             }
@@ -1197,6 +1204,7 @@ keys! {
         RequestBodies = "requestBodies",
         Responses = "responses",
         PathItems = "pathItems",
+        SecuritySchemes = "securitySchemes",
     }
 }
 
@@ -1225,6 +1233,7 @@ impl ReadObject for Components {
                 ComponentsKey::PathItems => {
                     components.path_items = map.next_value_seed(seed::<AllEntries<PathItem>>(doc))?;
                 }
+                ComponentsKey::SecuritySchemes => doc.security_schemes = map.next_value()?,
                 ComponentsKey::Other => skip(&mut map)?,
             }
         }
@@ -1500,6 +1509,7 @@ keys! {
         Parameters = "parameters",
         RequestBody = "requestBody",
         Responses = "responses",
+        Security = "security",
     }
 }
 
@@ -1546,12 +1556,20 @@ impl ReadObject for Operation {
                 OperationKey::Responses => {
                     operation.responses = map.next_value_seed(seed::<Entries<Response, true>>(doc))?;
                 }
+                OperationKey::Security => {
+                    operation.security = Some(read_security(doc, &mut map)?);
+                }
                 OperationKey::Other => skip(&mut map)?,
             }
         }
         operation.definition.extensions = doc.extensions.extend(extensions);
         Ok(doc.add(operation))
     }
+}
+
+fn read_security<'de, A: MapAccess<'de>>(doc: &mut Doc, map: &mut A) -> Result<Span<SecurityRequirement>, A::Error> {
+    let requirements: Vec<SecurityRequirement> = map.next_value()?;
+    Ok(doc.security_requirements.extend(requirements))
 }
 
 /// A key of an Operation Object: one of its definition, another that is

@@ -211,7 +211,7 @@ Outer schema extensions come before inner schema extensions, so a part's own key
 
 ### Extensions not kept
 
-Forge does not retain extensions on ignored OpenAPI objects: path items, servers, tags, response headers, security schemes, webhooks, and callbacks. It also drops extensions on excluded parts: unnamed or skipped operations, parent operations whose methods come from `x-forge-aliases`, properties marked with `x-forge-skip`, unreachable schemas, and the Parameter Object and media type wrapper of an `in: querystring` parameter (whose properties become individual fields).
+Forge does not retain extensions from these OpenAPI objects: path items, servers, tags, response headers, security schemes, webhooks, and callbacks. It also drops extensions on excluded parts: unnamed or skipped operations, parent operations whose methods come from `x-forge-aliases`, properties marked with `x-forge-skip`, unreachable schemas, and the Parameter Object and media type wrapper of an `in: querystring` parameter (whose properties become individual fields).
 
 ## Third-party extensions
 

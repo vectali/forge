@@ -23,9 +23,10 @@ The following table lists top-level document features and how Forge handles them
 | `info` | `title`, `summary`, and `description` become `forge.description`. `version` becomes `forge.version`. |
 | `servers` | The first server's `url`, with variables replaced by their defaults, sets `base_url`. An undefined variable produces an error. |
 | `paths` | Read. |
-| `components` | `schemas`, `parameters`, `requestBodies`, `responses`, and `pathItems` are read. |
+| `components` | `schemas`, `parameters`, `requestBodies`, `responses`, `pathItems`, and `securitySchemes` are read. |
 | `webhooks` | Ignored. |
-| `security`, `securitySchemes` | Ignored. |
+| `security` | Read as the default list of security alternatives. |
+| `components.securitySchemes` | Reads how credentials are sent, including schemes reached by local references. The PHP target uses these declarations for authentication. |
 | `tags`, `externalDocs` | Ignored. |
 | `x-forge-commands` | Read. Refer to [Extensions](/openapi/extensions/#x-forge-commands). |
 | External `$ref` | Not covered yet. Bundle external references into one document first. |
@@ -46,7 +47,8 @@ The following table lists path item and operation features:
 | `operationId` | Read as [`<group>.<method>`](/openapi/naming/). |
 | `tags` | Ignored. |
 | `callbacks` | Ignored. |
-| `security`, `servers` on an operation | Ignored. |
+| `security` | Overrides document security for the operation. An empty list clears it. |
+| `servers` on an operation | Ignored. |
 
 ## Parameters
 

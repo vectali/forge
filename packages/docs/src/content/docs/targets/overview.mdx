@@ -1,6 +1,6 @@
 ---
 title: Targets
-description: "Forge targets generate a TypeScript SDK, a Cap'n Web server, Model Context Protocol (MCP) tools, or output from a custom plugin, selected with --target."
+description: "Forge targets generate TypeScript and PHP SDKs, a Cap'n Web server, Model Context Protocol (MCP) tools, or output from a custom plugin, selected with --target."
 content_type: overview
 sidebar:
   order: 1
@@ -13,6 +13,7 @@ The following table lists the available targets:
 
 | `--target` | Generates |
 | --- | --- |
+| `php` | A [PHP SDK](/targets/php/) with a Composer package, typed requests and models, multipart uploads, and binary responses. |
 | `ts` | A [TypeScript SDK](/targets/typescript/) with a typed client, models, codecs, and a small runtime. |
 | `capnweb` | A [Cap'n Web](https://github.com/cloudflare/capnweb) server over the TypeScript SDK, with an `RpcTarget` per group. |
 | `mcp` | [Tools for an MCP server](/targets/mcp/) in TypeScript, with one tool per method. |

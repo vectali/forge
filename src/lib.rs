@@ -6,6 +6,7 @@
 //! applying OpenAPI Overlays, or bundling external `$ref`s — run as separate
 //! commands or functions before constructing a [`Forge`].
 
+use std::collections::BTreeMap;
 use std::{iter, ptr, slice};
 
 mod arena;
@@ -14,6 +15,7 @@ mod link;
 mod method;
 mod name;
 mod plugin;
+mod security;
 mod types;
 #[cfg(feature = "wasm")]
 pub mod wasm;
@@ -22,7 +24,8 @@ mod wasm;
 pub use json::Json;
 pub use method::{Body, Content, Location, Response};
 pub use name::Name;
-pub use plugin::{Err, File, Plugin, ts, write};
+pub use plugin::{Err, File, Plugin, php, ts, write};
+pub use security::{SecurityRequirement, SecurityScheme};
 pub use types::{Array, Discriminator, Enum, EnumValue, Field, Intersection, Number, Object, Scalar, Type, Union};
 
 use arena::{List, Span, Str, Strings};
@@ -53,6 +56,9 @@ pub struct Forge {
     /// with its server variables substituted.
     pub base_url: String, // Eventually we will support servers at descendants as well.
 
+    security_schemes: BTreeMap<String, SecurityScheme>,
+    security: Span<SecurityRequirement>,
+    security_requirements: List<SecurityRequirement>,
     groups: Groups,
     /// Every method, indexed by `MethodId`.
     methods: Vec<MethodData>,
@@ -84,6 +90,16 @@ pub struct Forge {
 }
 
 impl Forge {
+    /// Returns the declared security scheme named `name`.
+    pub fn security_scheme(&self, name: &str) -> Option<&SecurityScheme> {
+        self.security_schemes.get(name)
+    }
+
+    /// Returns the default security alternatives for operations.
+    pub fn security(&self) -> &[SecurityRequirement] {
+        self.security_requirements.get(self.security)
+    }
+
     /// Returns every group, depth first, starting with the root: each group
     /// comes before its subgroups, and all of them before its next sibling.
     /// Siblings are sorted by name. There is always a root, so there is
@@ -466,6 +482,27 @@ impl<'f> Method<'f> {
     /// covered.
     pub fn request(self) -> Option<Type<'f>> {
         Some(Type::new(self.forge, self.data().request?))
+    }
+
+    /// Returns the path and query parameter fields and their locations, in
+    /// the order described by [`Method::request`].
+    pub fn parameters(self) -> impl ExactSizeIterator<Item = (Field<'f>, Location)> {
+        let data = self.data();
+        let fields = match data.params.map(|id| &self.forge.types[id.index()]) {
+            Some(TypeData::Object(object)) => self.forge.fields.get(object.fields),
+            _ => &[],
+        };
+        fields
+            .iter()
+            .zip(data.locations.iter().copied())
+            .map(move |(data, location)| (Field::new(self.forge, data), location))
+    }
+
+    /// Returns the method's security alternatives, inheriting the document's
+    /// requirements when the operation does not declare its own.
+    pub fn security(self) -> &'f [SecurityRequirement] {
+        let span = self.data().security.unwrap_or(self.forge.security);
+        self.forge.security_requirements.get(span)
     }
 
     /// Returns where `field` is sent, or `None` if it is not a parameter
@@ -913,6 +950,7 @@ struct MethodData {
     locations: Vec<Location>,
     /// The object of header parameters, if there are any.
     headers: Option<TypeId>,
+    security: Option<Span<SecurityRequirement>>,
     body: Option<BodyData>,
     responses: Vec<ResponseData>,
     errors: Vec<ResponseData>,

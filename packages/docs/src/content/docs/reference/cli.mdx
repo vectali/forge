@@ -34,8 +34,10 @@ The following table lists the arguments and options for `forge generate`:
 | Argument | Description |
 | --- | --- |
 | `-i`, `--input <SPEC>` | Path to the prepared, self-contained OpenAPI JSON document, or `-` to read from standard input. |
-| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `capnweb` for a Cap'n Web server over that SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
+| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `capnweb` for a Cap'n Web server over that SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), `php` for the [PHP SDK](/targets/php/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
 | `--out <OUT>` | Output directory. Created automatically if it does not exist. |
+| `--php-package <VENDOR/PACKAGE>` | Composer package name for the PHP target. Defaults to `forge/sdk`. |
+| `--php-namespace <NAMESPACE>` | PSR-4 namespace for the PHP target. Defaults to a namespace derived from the package name. |
 | `--help` | Prints command help. |
 
 `--input`, `--target`, and `--out` are required. `PATH` in `wasm://PATH` accepts either a relative path or an absolute path (such as `wasm:///opt/plugins/docs.wasm`).

@@ -1,0 +1,84 @@
+---
+title: PHP SDK
+description: Generate a Composer package with typed PHP requests and models, authentication, multipart uploads, and binary downloads.
+content_type: reference
+sidebar:
+  order: 4
+---
+
+The `php` target generates a PHP 8.2 or later SDK with Composer PSR-4 autoloading. It uses the PHP cURL and JSON extensions. This built-in target is a plugin like any other.
+
+## Generation
+
+Run `forge generate` with `--target php` and your prepared OpenAPI document.
+
+<PackageManagers type="exec" pkg="forge" args="generate --input openapi.json --target php --php-package example/pets --out sdk" />
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--php-package` | `forge/sdk` | The Composer package name in lowercase `vendor/package` form. |
+| `--php-namespace` | Derived from the package name | The PSR-4 namespace. For example, `example/pets` becomes `Example\Pets`. |
+
+The package includes `composer.json`, a root `Client`, a resource class for each group, and classes under `Models` and `Requests`. Composer generates the autoloader with `composer dump-autoload`. SDK publishers supply package-specific metadata such as the license.
+
+## Client and requests
+
+A client exposes resource groups as properties and operations as methods. Each operation takes one readonly request object. Use named arguments to construct requests so calls keep working when the SDK adds optional fields.
+
+The following example uses a `pets.get` operation with a `pet_id` path parameter and a Bearer scheme named `token`.
+
+```php
+<?php
+
+require __DIR__ . '/sdk/vendor/autoload.php';
+
+use Example\Pets\Client;
+use Example\Pets\ClientOptions;
+use Example\Pets\Requests\PetsGetRequest;
+
+$client = new Client(new ClientOptions(
+    credentials: ['token' => getenv('PETS_TOKEN')],
+));
+
+$pet = $client->pets->get(new PetsGetRequest(petId: 'pet-123'));
+```
+
+| Client option | Behavior |
+| --- | --- |
+| `baseUrl` | Defaults to the first server URL from the API description. Supply an absolute HTTP or HTTPS URL when the document omits the server or gives a relative URL. |
+| `timeout` | Total HTTP timeout in seconds, defaulting to `30.0`. |
+| `defaultHeaders` | Headers added to every request. Operation header parameters override matching defaults. |
+| `credentials` | Values keyed by the exact OpenAPI security scheme name. |
+
+The SDK uses the first security alternative for which it has all credentials. An empty alternative permits an anonymous request. A method with `security: []` skips scheme-based authentication. Bearer tokens and API keys in headers, query strings, and cookies are strings. HTTP Basic takes a `BasicAuth` object. OAuth 2.0 and OpenID Connect take a caller-supplied access token. The transport leaves redirects to the caller.
+
+## Models and media types
+
+| Feature | Behavior |
+| --- | --- |
+| Object models | Readonly DTOs. `fromArray()` reads wire property names and skips unknown keys by default. Models with `additionalProperties` retain them in a typed map. |
+| Optional fields | An omitted non-nullable field defaults to `null`. An optional nullable field defaults to `Omitted::Value`, so callers can send explicit `null`. |
+| Enums | String and number enums are value classes. `from()` accepts new wire values, and `value()` returns the scalar. Known values have class constants. |
+| JSON | Requests and responses support `application/json` and media types ending in `+json`. A request with multiple media types takes an optional `contentType` selector. |
+| Multipart | Binary fields take `Upload` objects. Construct an upload from bytes or use `Upload::fromStream()` to read a stream from its current position. The SDK buffers the encoded body before sending it. |
+| Other media | Requests with form URL-encoded bodies use an object or map. Other non-JSON request bodies take raw strings. Non-JSON responses return `BinaryResponse` with the raw body, status code, content type, and headers. |
+
+The target consumes the schemas and parameter styles that Forge reads. Dates and base64 fields use their wire strings, and integers use PHP's native integer range. Object intersections become DTOs. Intersections without a common object shape use `mixed`.
+
+## Exceptions
+
+`ApiException` exposes the status code, raw body, and headers. Header names are lowercase, and each value is a list of strings. The exception message contains the HTTP status code.
+
+| Exception | Condition |
+| --- | --- |
+| `ClientException` | HTTP 4xx. |
+| `RateLimitException` | HTTP 429. Extends `ClientException`. |
+| `ServerException` | HTTP 5xx. |
+| `ApiException` | Other non-success statuses, including redirects. |
+| `UnexpectedResponseException` | An unexpected success status, media type, or JSON payload. Extends `ApiException`. |
+| `TransportException` | cURL failed to complete the request. |
+
+## Related resources
+
+- [Generate command reference](/reference/cli/#forge-generate)
+- [OpenAPI support](/openapi/support/)

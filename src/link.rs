@@ -10,8 +10,8 @@ mod openapi;
 mod read;
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::{fmt, mem, slice};
 
 use serde::Deserialize;
@@ -21,6 +21,7 @@ use crate::arena::Id;
 use crate::arena::{List, Span, Str, Strings};
 use crate::json::Json;
 use crate::method::{BodyData, ContentData, ResponseData, is_json};
+use crate::security::{Scheme, SecurityScheme};
 use crate::types::{
     ArrayData, DiscriminatorData, EnumData, FieldData, NameId, ObjectData, TypeData, TypeId, UnionData,
 };
@@ -46,7 +47,7 @@ use openapi::{
 /// `x-forge-method-name`, by an `operationId` such as `pets.list`, or
 /// `listPets` for a method of the root, as
 /// [`Method::name`](crate::Method::name) says. Webhooks, callbacks,
-/// response headers, cookie parameters and security are ignored. The
+/// response headers and cookie parameters are ignored. The
 /// extensions forge does not read are kept for plugins, as
 /// [`Forge::extensions`](crate::Forge::extensions) and the other handles'
 /// `extensions` say, except those of path items, which are ignored too.
@@ -142,6 +143,13 @@ fn build(mut doc: Doc) -> Result<Forge, Vec<String>> {
         description: description(&info),
         version: info.version,
         base_url: url,
+        security_schemes: doc
+            .security_schemes
+            .keys()
+            .map(|name| (name.clone(), security_scheme(&doc.security_schemes, name)))
+            .collect(),
+        security: doc.security,
+        security_requirements: doc.security_requirements,
         groups,
         methods,
         models,
@@ -157,6 +165,33 @@ fn build(mut doc: Doc) -> Result<Forge, Vec<String>> {
     };
     place_models(&mut forge);
     Ok(forge)
+}
+
+/// Resolves local references to a security scheme. An unreadable scheme
+/// does not change the requests of targets that do not use security.
+fn security_scheme<'a>(schemes: &'a BTreeMap<String, Scheme>, mut name: &'a str) -> SecurityScheme {
+    let mut seen = HashSet::new();
+    while seen.insert(name) {
+        let Some(scheme) = schemes.get(name) else { break };
+        if scheme.reference.is_empty() {
+            return scheme.kind();
+        }
+        let Ok(mut parts) = pointer(&scheme.reference) else {
+            break;
+        };
+        if parts.next().as_deref() != Some("components") || parts.next().as_deref() != Some("securitySchemes") {
+            break;
+        }
+        let Some(key) = parts.next() else { break };
+        let Some((key, _)) = schemes.get_key_value(key.as_ref()) else {
+            break;
+        };
+        if parts.next().is_some() {
+            break;
+        }
+        name = key;
+    }
+    SecurityScheme::Unsupported
 }
 
 /// Returns the title, summary and description of `info` that are not
@@ -769,6 +804,7 @@ impl<'d> Builder<'d> {
             params,
             locations,
             headers,
+            security: operation.security,
             body,
             responses,
             errors,
