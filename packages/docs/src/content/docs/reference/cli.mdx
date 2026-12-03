@@ -42,6 +42,8 @@ The following table lists the arguments and options for `forge generate`:
 | `--csharp-namespace <NAMESPACE>` | Root namespace for `csharp`. Defaults to the package ID if valid, or its PascalCase spelling. |
 | `--php-package <VENDOR/PACKAGE>` | Composer package name for the PHP target. Defaults to `forge/sdk`. |
 | `--php-namespace <NAMESPACE>` | PSR-4 namespace for the PHP target. Defaults to a namespace derived from the package name. |
+| `--ruby-gem <NAME>` | Ruby gem name. Defaults to the API title in snake_case. Requires `--target ruby`. |
+| `--ruby-module <NAME>` | Top-level Ruby module. Defaults to the gem name in PascalCase. Requires `--target ruby`. |
 | `--help` | Prints command help. |
 
 `--input`, `--target`, and `--out` are required. `PATH` in `wasm://PATH` accepts either a relative path or an absolute path (such as `wasm:///opt/plugins/docs.wasm`).

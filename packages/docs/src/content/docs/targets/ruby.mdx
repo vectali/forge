@@ -1,0 +1,74 @@
+---
+title: Ruby SDK
+description: Generate a Ruby gem with typed models and requests, multipart uploads, and binary downloads.
+content_type: reference
+sidebar:
+  order: 8
+---
+
+`--target ruby` generates an SDK gem for Ruby 3.1 and later. The generator is a plugin built into the Forge binary. The generated gem uses Ruby's standard library.
+
+## Generation
+
+The following command generates a gem named `pet_store` from the document in [Get started](/start/get-started/).
+
+```sh
+forge generate --input openapi.json --target ruby --ruby-gem pet_store --out sdk
+```
+
+| Option | Default |
+| --- | --- |
+| `--ruby-gem` | The API title in snake_case, falling back to `api_sdk` when it cannot form a gem name. |
+| `--ruby-module` | The gem name in PascalCase. Choose a unique top-level Ruby module. |
+
+Forge writes a gemspec, a library entry point, a client, a transport, and files under `models/` and `requests/`. The gemspec uses the document version when it can be expressed as a RubyGems version. Review the publisher metadata in the gemspec before publishing.
+
+## Client
+
+The example uses a generated request class to create a pet. Pass the same keywords directly to the operation for a shorter call.
+
+```ruby
+require "pet_store"
+
+client = PetStore::Client.new(bearer_token: ENV.fetch("PET_STORE_TOKEN"))
+request = PetStore::PetsCreateRequest.new(name: "Miso")
+pet = client.pets.create(request)
+pet.name
+```
+
+| Keyword | Behavior |
+| --- | --- |
+| `base_url` | Defaults to the first server URL when Forge reads an absolute HTTP or HTTPS URL. Otherwise, supply an absolute URL. The client preserves any path prefix. |
+| `bearer_token` | Sends an `Authorization: Bearer` header. |
+| `api_key` | Uses the key as a bearer token when no bearer token or key header is set. |
+| `api_key_header` | Sends `api_key` in the named HTTP header. |
+| `default_headers` | Adds headers to each request. Operation header parameters can override these values. |
+| `timeout` | Sets the open, read, and write timeouts in seconds. Defaults to 30. |
+| `allow_redirects` | Defaults to `false`. Set it to `true` to follow up to five redirects within the original origin. |
+
+Credentials are configured on the client. For the parts of OpenAPI available to every target, refer to [OpenAPI feature support](/openapi/support/).
+
+## Requests and responses
+
+- Dotted operation IDs become client groups. Group accessors, methods, and keywords use snake_case. For example, `pets.create` becomes `client.pets.create(name: "Miso")`. Generated model and request constants use PascalCase with their group names as a prefix, as in `PetsCreateRequest`. When a group shares a name with an operation, its accessor gets a `_group` suffix.
+- Operations accept one generated request object or keyword arguments. Path, query, and header parameters are keywords. Fields of a required object body are also keywords when the operation has one supported object encoding and the names fit alongside its parameters. Other bodies use `body:`. If the operation offers multiple request media types, use `content_type:` to select one.
+- Optional request keywords use `UNSET` by default. Omit a field to leave it off the wire. Pass `nil` for JSON `null` when the schema allows it.
+- JSON objects with named properties return immutable models. Access properties with snake_case readers. `.from_h` reads wire keys and ignores unrecognized properties. `#to_h` returns wire keys and retains explicit nulls. Models compare by value. Date and date-time fields use strings, and byte fields use binary strings with base64 on the wire.
+- Enum modules expose constants for known values. `.parse` returns the wire value, including values added by the server.
+- Multipart fields can take `FileUpload.new(data_or_io, filename:, content_type:)`. The SDK reads IO in binary mode and buffers the remaining bytes when it creates the upload. Non-JSON downloads return a `BinaryResponse` with `body`, `status_code`, `content_type`, and `headers`. The body uses Ruby's binary encoding.
+- A response with no body returns `nil`. Response declarations match by exact status, then status range, then default, and use the response media type.
+
+## Errors
+
+| Exception | Behavior |
+| --- | --- |
+| `ApiError` | Raised for responses outside the 2xx range. Read `status_code`, `headers`, `body`, and `details`. The message includes the status. Details are decoded when a matching JSON error schema and valid payload are available. |
+| `RateLimitError` | An `ApiError` subclass raised for HTTP 429. |
+| `TransportError` | Raised when the HTTP exchange fails. |
+| `DecodeError` | Raised when the SDK cannot decode a successful JSON response. |
+
+## Related resources
+
+- For all generation options, refer to [CLI](/reference/cli/#forge-generate).
+- For a sample OpenAPI document, refer to [Get started](/start/get-started/).
+- For model and wire naming conventions, refer to [Names](/concepts/names/).

@@ -11,6 +11,7 @@ pub mod csharp;
 pub mod go;
 pub mod php;
 pub mod python;
+pub mod ruby;
 pub mod ts;
 
 /// The error that plugins, files and [`write()`] return.

@@ -442,3 +442,53 @@ fn php() {
     assert!(err.contains("require --target php"), "{err}");
     assert!(!out.exists());
 }
+
+#[test]
+fn ruby() {
+    let out = std::env::temp_dir().join(format!("forge-cli-ruby-{}", std::process::id()));
+    let result = generate(
+        &[
+            "--input",
+            "-",
+            "--target",
+            "ruby",
+            "--ruby-gem",
+            "example-sdk",
+            "--ruby-module",
+            "ExampleSDK",
+            "--out",
+            out.to_str().unwrap(),
+        ],
+        SPEC,
+    );
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    for name in [
+        "example-sdk.gemspec",
+        "lib/example-sdk.rb",
+        "lib/example-sdk/client.rb",
+        "lib/example-sdk/requests/a_get_request.rb",
+    ] {
+        assert!(out.join(name).is_file(), "{name} is missing");
+    }
+    let client = std::fs::read_to_string(out.join("lib/example-sdk/client.rb")).unwrap();
+    assert!(client.contains("module ExampleSDK"), "{client}");
+    std::fs::remove_dir_all(&out).unwrap();
+}
+
+#[test]
+fn ruby_options_require_the_ruby_target() {
+    let error = failure(generate(
+        &[
+            "--input",
+            "-",
+            "--target",
+            "ts",
+            "--ruby-gem",
+            "example",
+            "--out",
+            "sdk",
+        ],
+        SPEC,
+    ));
+    assert!(error.contains("require --target ruby"), "{error}");
+}

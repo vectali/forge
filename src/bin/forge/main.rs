@@ -12,6 +12,7 @@
 //! forge generate --input openapi.json --target ts --out sdk
 //! forge generate --input openapi.json --target go --out sdk
 //! forge generate --input openapi.json --target python --out sdk
+//! forge generate --input openapi.json --target ruby --out sdk
 //! forge generate --input openapi.json --target capnweb --out server
 //! forge generate --input openapi.json --target mcp --out tools
 //! forge generate --input openapi.json --target wasm://plugin.wasm --out sdk
@@ -55,7 +56,7 @@ struct Args {
 #[derive(clap::Subcommand)]
 enum Command {
     /// Generate an SDK from an OpenAPI document.
-    Generate(GenerateArgs),
+    Generate(Box<GenerateArgs>),
     /// Rewrite other tools' extensions into the native x-forge-* ones.
     ///
     /// One document is printed to standard output, and nothing is changed,
@@ -105,6 +106,12 @@ struct GenerateArgs {
     /// PSR-4 namespace for the PHP target (default: derived from the package name).
     #[arg(long, value_name = "NAMESPACE")]
     php_namespace: Option<String>,
+    /// The Ruby gem name (defaults to the API title in snake_case).
+    #[arg(long, value_name = "NAME")]
+    ruby_gem: Option<String>,
+    /// The top-level Ruby module (defaults to the gem name in PascalCase).
+    #[arg(long, value_name = "NAME")]
+    ruby_module: Option<String>,
 }
 
 /// What forge generates an SDK with.
@@ -125,6 +132,8 @@ enum Target {
     Csharp,
     /// The PHP SDK generator.
     Php,
+    /// The Ruby SDK gem generator.
+    Ruby,
     /// A plugin compiled to a WebAssembly component, at the path.
     #[cfg(feature = "wasm")]
     #[strum(disabled)]
@@ -206,7 +215,7 @@ fn hint_old_root_form(kind: clap::error::ErrorKind, first_arg: Option<&str>) -> 
 /// Does what `args` ask for.
 fn run(args: Args) -> Result<(), Err> {
     match args.command {
-        Command::Generate(args) => generate(args),
+        Command::Generate(args) => generate(*args),
         Command::Normalize(args) => normalize::run(args),
         Command::Inspect(args) => inspect::run(args),
         Command::Openapi(args) => openapi::run(args),
@@ -238,6 +247,9 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
     if !matches!(args.target, Target::Csharp) && (args.csharp_package.is_some() || args.csharp_namespace.is_some()) {
         return Err("C# options require --target csharp".into());
     }
+    if !matches!(args.target, Target::Ruby) && (args.ruby_gem.is_some() || args.ruby_module.is_some()) {
+        return Err("--ruby-gem and --ruby-module require --target ruby".into());
+    }
     match args.target {
         Target::Go => run_plugin(
             &go::Generator::new(
@@ -252,6 +264,14 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
                 args.csharp_package.unwrap_or_else(|| "ApiSdk".into()),
                 args.csharp_namespace,
             )?,
+            spec,
+            out,
+        ),
+        Target::Ruby => run_plugin(
+            &forge::ruby::Generator {
+                gem: args.ruby_gem,
+                module: args.ruby_module,
+            },
             spec,
             out,
         ),

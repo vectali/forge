@@ -29,6 +29,8 @@ include = [
   "/src/plugin/python/**/*.py",
   "/src/plugin/python/tests/*.snap",
   "/src/plugin/python/tests/pet-store.json",
+  "/src/plugin/ruby/runtime/*.rb",
+  "/src/plugin/ruby/tests/*.rb",
   "/tests/csharp/sdk.json",
   "/tests/php/openapi.json",
   "/tests/php/sdk.snap",
