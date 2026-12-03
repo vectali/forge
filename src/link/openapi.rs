@@ -40,6 +40,9 @@ pub(super) struct Doc {
     /// The first server, or one with an empty URL for none. The others are
     /// not read.
     pub(super) servers: Server,
+    pub(super) security: Option<Id<Json>>,
+    pub(super) security_requirements: Vec<Json>,
+    pub(super) security_schemes: Option<Json>,
     /// Each path item by path, in the order they are written, leaving out
     /// extensions.
     pub(super) paths: Span<(Str, Id<PathItem>)>,
@@ -239,6 +242,7 @@ pub(super) struct Operation {
     pub(super) deprecated: bool,
     pub(super) parameters: Span<Id<Parameter>>,
     pub(super) request_body: Option<Id<RequestBody>>,
+    pub(super) security: Option<Id<Json>>,
     /// Each response by status, in the order they are written, leaving
     /// out extensions.
     pub(super) responses: Span<(Str, Id<Response>)>,
@@ -1118,6 +1122,7 @@ keys! {
         Openapi = "openapi",
         Info = "info",
         Servers = "servers",
+        Security = "security",
         Paths = "paths",
         Components = "components",
         Commands = "x-forge-commands",
@@ -1143,6 +1148,7 @@ impl<'de> Visitor<'de> for DocumentVisitor<'_> {
                 DocumentKey::Openapi => doc.openapi = map.next_value()?,
                 DocumentKey::Info => doc.info = map.next_value_seed(seed::<Info>(doc))?,
                 DocumentKey::Servers => doc.servers = map.next_value::<FirstServer>()?.0,
+                DocumentKey::Security => doc.security = read_security(doc, &mut map)?,
                 DocumentKey::Paths => {
                     doc.paths = map.next_value_seed(seed::<Entries<PathItem, true>>(doc))?;
                 }
@@ -1156,6 +1162,15 @@ impl<'de> Visitor<'de> for DocumentVisitor<'_> {
         doc.document_extensions = doc.extensions.extend(extensions);
         Ok(())
     }
+}
+
+fn read_security<'de, A: MapAccess<'de>>(doc: &mut Doc, map: &mut A) -> Result<Option<Id<Json>>, A::Error> {
+    let Some(value) = map.next_value::<Option<Json>>()? else {
+        return Ok(None);
+    };
+    let id = Id::new(doc.security_requirements.len());
+    doc.security_requirements.push(value);
+    Ok(Some(id))
 }
 
 keys! {
@@ -1193,6 +1208,7 @@ impl ReadObject for Info {
 keys! {
     ComponentsKey {
         Schemas = "schemas",
+        SecuritySchemes = "securitySchemes",
         Parameters = "parameters",
         RequestBodies = "requestBodies",
         Responses = "responses",
@@ -1225,6 +1241,7 @@ impl ReadObject for Components {
                 ComponentsKey::PathItems => {
                     components.path_items = map.next_value_seed(seed::<AllEntries<PathItem>>(doc))?;
                 }
+                ComponentsKey::SecuritySchemes => doc.security_schemes = map.next_value()?,
                 ComponentsKey::Other => skip(&mut map)?,
             }
         }
@@ -1500,6 +1517,7 @@ keys! {
         Parameters = "parameters",
         RequestBody = "requestBody",
         Responses = "responses",
+        Security = "security",
     }
 }
 
@@ -1546,6 +1564,7 @@ impl ReadObject for Operation {
                 OperationKey::Responses => {
                     operation.responses = map.next_value_seed(seed::<Entries<Response, true>>(doc))?;
                 }
+                OperationKey::Security => operation.security = read_security(doc, &mut map)?,
                 OperationKey::Other => skip(&mut map)?,
             }
         }

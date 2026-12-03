@@ -1,19 +1,20 @@
 ---
 title: Targets
-description: "Forge targets generate a TypeScript SDK, a Cap'n Web server, Model Context Protocol (MCP) tools, or output from a custom plugin, selected with --target."
+description: "Forge targets generate TypeScript and Java SDKs, a Cap'n Web server, Model Context Protocol (MCP) tools, or output from a custom plugin, selected with --target."
 content_type: overview
 sidebar:
   order: 1
   label: Overview
 ---
 
-A target defines what Forge generates from its checked API model. You select one target per run with `--target`. Every target reads the same checked model, so your group and method names shape the TypeScript client, the Model Context Protocol (MCP) tool names, and custom plugin output consistently. Three targets ship built in (each implemented as a plugin like any other), and custom [plugins](/plugins/overview/) can generate any other surface.
+A target defines what Forge generates from its checked API model. You select one target per run with `--target`. Every target reads the same checked model, so your group and method names shape the TypeScript and Java clients, the Model Context Protocol (MCP) tool names, and custom plugin output consistently. Built-in targets are plugins like any other, and custom [plugins](/plugins/overview/) can generate any other surface.
 
 The following table lists the available targets:
 
 | `--target` | Generates |
 | --- | --- |
 | `ts` | A [TypeScript SDK](/targets/typescript/) with a typed client, models, codecs, and a small runtime. |
+| `java` | A [Java SDK](/targets/java/) with a Maven project, typed requests and models, and an HTTP runtime. |
 | `capnweb` | A [Cap'n Web](https://github.com/cloudflare/capnweb) server over the TypeScript SDK, with an `RpcTarget` per group. |
 | `mcp` | [Tools for an MCP server](/targets/mcp/) in TypeScript, with one tool per method. |
 | `wasm://PATH` | Whatever the [WebAssembly plugin](/plugins/overview/) at `PATH` generates. |
@@ -21,6 +22,7 @@ The following table lists the available targets:
 Choose the target that matches your output:
 
 - **Typed TypeScript client**: Use `ts`. Start with [Get started](/start/get-started/).
+- **Typed Java client**: Use `java`. Refer to [Java SDK](/targets/java/).
 - **Cap'n Web API**: Use `capnweb` on top of `ts`, for example when serving an RPC API from a Worker.
 - **AI agents**: Use `mcp` to turn each method into a tool with JSON Schema inputs and behavior hints for an MCP server.
 - **Any other surface**: [Write a plugin](/plugins/overview/) for another language, a CLI, API reference pages, validators, mocks, or route tables.

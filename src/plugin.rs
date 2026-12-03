@@ -7,6 +7,7 @@ use rayon::prelude::*;
 
 use crate::Forge;
 
+pub mod java;
 pub mod ts;
 
 /// The error that plugins, files and [`write()`] return.

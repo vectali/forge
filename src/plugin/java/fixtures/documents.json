@@ -1,0 +1,187 @@
+{
+  "openapi": "3.1.1",
+  "info": { "title": "Documents", "version": "1.2.3" },
+  "servers": [{ "url": "https://example.com/v1" }],
+  "security": [{ "token": [] }],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ok"],
+                  "properties": { "ok": { "const": true } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents": {
+      "post": {
+        "operationId": "documents.create",
+        "parameters": [
+          { "in": "query", "name": "tag[]", "schema": { "type": "array", "items": { "type": "string" } } },
+          { "in": "header", "name": "Idempotency-Key", "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Document"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}": {
+      "post": {
+        "operationId": "documents.upload",
+        "security": [{ "key": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "label": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Download",
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } },
+              "text/plain": { "schema": { "type": "string", "format": "binary" } }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "documents.get",
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "202": { "description": "Binary", "content": { "application/octet-stream": {} } },
+          "204": { "description": "Empty" },
+          "302": { "description": "Redirect" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": { "type": "http", "scheme": "bearer" },
+      "key": { "type": "apiKey", "in": "header", "name": "X-Api-Key" }
+    },
+    "schemas": {
+      "Document": {
+        "allOf": [
+          { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } },
+          {
+            "type": "object",
+            "properties": {
+              "created": { "type": "string", "format": "date-time", "readOnly": true },
+              "data": { "type": "string", "contentEncoding": "base64" },
+              "note": { "type": ["string", "null"] },
+              "state": { "enum": ["draft", "published"] },
+              "size": { "type": "integer", "format": "int64" },
+              "attributes": { "type": "object", "additionalProperties": { "type": "string" } },
+              "related": { "type": "array", "items": { "$ref": "#/components/schemas/Document" } },
+              "source": {
+                "oneOf": [
+                  { "$ref": "#/components/schemas/LocalSource" },
+                  { "$ref": "#/components/schemas/RemoteSource" }
+                ],
+                "discriminator": { "propertyName": "kind" }
+              },
+              "revision": { "anyOf": [{ "type": "integer" }, { "type": "string" }] }
+            }
+          }
+        ]
+      },
+      "LocalSource": {
+        "type": "object",
+        "required": ["kind", "path"],
+        "properties": { "kind": { "const": "local" }, "path": { "type": "string" } }
+      },
+      "RemoteSource": {
+        "type": "object",
+        "required": ["kind", "url"],
+        "properties": { "kind": { "const": "remote" }, "url": { "type": "string" } }
+      },
+      "Problem": {
+        "type": "object",
+        "required": ["code"],
+        "properties": { "code": { "type": "string" } }
+      }
+    }
+  }
+}

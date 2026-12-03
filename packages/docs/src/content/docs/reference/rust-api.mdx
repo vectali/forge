@@ -53,6 +53,7 @@ pub struct Forge {               // Default: an empty forge, whose only group is
     /* private */
 }
 impl Forge {
+    pub fn security_schemes(&self) -> Option<&Json>;
     pub fn groups(&self) -> impl Iterator<Item = Group<'_>>; // depth first, the root first
     pub fn extension(&self, name: &str) -> Option<&Json>;
     pub fn extensions(&self) -> impl ExactSizeIterator<Item = (&str, &Json)>;
@@ -86,6 +87,7 @@ impl<'f> Method<'f> {           // Copy, Eq, Hash
     pub fn body(self) -> Option<Body<'f>>;
     pub fn responses(self) -> impl ExactSizeIterator<Item = Response<'f>>;
     pub fn errors(self) -> impl ExactSizeIterator<Item = Response<'f>>;
+    pub fn security(self) -> Option<&'f Json>;
     pub fn extension(self, name: &str) -> Option<&'f Json>;
     pub fn extensions(self) -> impl ExactSizeIterator<Item = (&'f str, &'f Json)>;
 }
@@ -109,6 +111,8 @@ impl Availability { pub fn as_str(self) -> &'static str; }
 
 pub enum Location { Path, Query { exploded: bool } }
 ```
+
+`Forge::security_schemes` returns the OpenAPI security schemes as written. `Method::security` returns the operation's security requirements or inherits the document's requirements. An empty array on the operation overrides the document. These two accessors are available in the Rust model.
 
 ### Bodies and responses
 

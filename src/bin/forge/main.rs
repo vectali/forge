@@ -10,6 +10,7 @@
 //!
 //! ```text
 //! forge generate --input openapi.json --target ts --out sdk
+//! forge generate --input openapi.json --target java --out sdk
 //! forge generate --input openapi.json --target capnweb --out server
 //! forge generate --input openapi.json --target mcp --out tools
 //! forge generate --input openapi.json --target wasm://plugin.wasm --out sdk
@@ -79,7 +80,7 @@ struct GenerateArgs {
     /// Deprecated: pass the document with `--input` (or `-i`) instead.
     #[arg(value_name = "SPEC", hide = true)]
     spec: Option<PathBuf>,
-    /// The language of the SDK: `ts` for TypeScript, `capnweb` for a Cap'n
+    /// The SDK target: `ts` for TypeScript, `java` for Java, `capnweb` for a Cap'n
     /// Web server of the TypeScript SDK, which it imports from `#sdk`, `mcp`
     /// for the tools of an MCP server in TypeScript, or `wasm://PATH` for the
     /// plugin compiled to a WebAssembly component at PATH.
@@ -88,6 +89,15 @@ struct GenerateArgs {
     /// The directory to write the SDK to.
     #[arg(long)]
     out: PathBuf,
+    /// Maven group ID for the Java target (default: org.example).
+    #[arg(long, value_name = "GROUP")]
+    java_group: Option<String>,
+    /// Maven artifact ID for the Java target (default: api-client).
+    #[arg(long, value_name = "ARTIFACT")]
+    java_artifact: Option<String>,
+    /// Package for the Java target (default: org.example.client).
+    #[arg(long, value_name = "PACKAGE")]
+    java_package: Option<String>,
 }
 
 /// What forge generates an SDK with.
@@ -100,6 +110,8 @@ enum Target {
     Capnweb,
     /// The MCP generator, which generates the tools of an MCP server in TypeScript.
     Mcp,
+    /// The Java SDK generator.
+    Java,
     /// A plugin compiled to a WebAssembly component, at the path.
     #[cfg(feature = "wasm")]
     #[strum(disabled)]
@@ -202,10 +214,24 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
         // Unreachable: clap's ArgGroup requires one of `--input` or the positional `<SPEC>`.
         (None, None) => return Err("either `--input <SPEC>` or a positional <SPEC> is required".into()),
     };
+    if !matches!(args.target, Target::Java)
+        && (args.java_group.is_some() || args.java_artifact.is_some() || args.java_package.is_some())
+    {
+        return Err("Java options require --target java".into());
+    }
     let spec = input.as_path();
     let out = args.out.as_path();
     match args.target {
         Target::Ts => run_plugin(&ts::Generator, spec, out),
+        Target::Java => {
+            let defaults = forge::java::Generator::default();
+            let plugin = forge::java::Generator {
+                group: args.java_group.unwrap_or(defaults.group),
+                artifact: args.java_artifact.unwrap_or(defaults.artifact),
+                package: args.java_package.unwrap_or(defaults.package),
+            };
+            run_plugin(&plugin, spec, out)
+        }
         Target::Capnweb => run_plugin(&capnweb::Generator, spec, out),
         Target::Mcp => run_plugin(&mcp::Generator, spec, out),
         #[cfg(feature = "wasm")]

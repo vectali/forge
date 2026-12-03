@@ -22,10 +22,10 @@ mod wasm;
 pub use json::Json;
 pub use method::{Body, Content, Location, Response};
 pub use name::Name;
-pub use plugin::{Err, File, Plugin, ts, write};
+pub use plugin::{Err, File, Plugin, java, ts, write};
 pub use types::{Array, Discriminator, Enum, EnumValue, Field, Intersection, Number, Object, Scalar, Type, Union};
 
-use arena::{List, Span, Str, Strings};
+use arena::{Id, List, Span, Str, Strings};
 use method::{BodyData, ResponseData};
 use types::{EnumData, FieldData, TypeData, TypeId};
 
@@ -81,9 +81,16 @@ pub struct Forge {
     /// The `default` of every schema in the document that has one, used
     /// by a field or not, indexed by the `Id` a field keeps.
     defaults: Vec<Json>,
+    security_requirements: Vec<Json>,
+    security_schemes: Option<Json>,
 }
 
 impl Forge {
+    /// Returns the document's `components.securitySchemes` as written.
+    pub fn security_schemes(&self) -> Option<&Json> {
+        self.security_schemes.as_ref()
+    }
+
     /// Returns every group, depth first, starting with the root: each group
     /// comes before its subgroups, and all of them before its next sibling.
     /// Siblings are sorted by name. There is always a root, so there is
@@ -542,6 +549,13 @@ impl<'f> Method<'f> {
         self.data().errors.iter().map(move |data| Response::new(forge, data))
     }
 
+    /// Returns the operation's `security` requirements, or the document's
+    /// requirements if the operation has none. An empty array opts out
+    /// of the document's requirements.
+    pub fn security(self) -> Option<&'f Json> {
+        Some(&self.forge.security_requirements[self.data().security?.index()])
+    }
+
     /// Returns the value of the extension `name` of the method's operation,
     /// or alias, such as `x-forge-params`, or `None` if it has none. Only
     /// extensions forge does not read itself are kept, as
@@ -916,6 +930,7 @@ struct MethodData {
     body: Option<BodyData>,
     responses: Vec<ResponseData>,
     errors: Vec<ResponseData>,
+    security: Option<Id<Json>>,
     /// The extensions of the operation that are not read, in
     /// `Forge::extensions`.
     extensions: Span<(String, Json)>,

@@ -46,7 +46,7 @@ use openapi::{
 /// `x-forge-method-name`, by an `operationId` such as `pets.list`, or
 /// `listPets` for a method of the root, as
 /// [`Method::name`](crate::Method::name) says. Webhooks, callbacks,
-/// response headers, cookie parameters and security are ignored. The
+/// response headers and cookie parameters are ignored. The
 /// extensions forge does not read are kept for plugins, as
 /// [`Forge::extensions`](crate::Forge::extensions) and the other handles'
 /// `extensions` say, except those of path items, which are ignored too.
@@ -154,6 +154,8 @@ fn build(mut doc: Doc) -> Result<Forge, Vec<String>> {
         extensions,
         document_extensions,
         defaults,
+        security_requirements: doc.security_requirements,
+        security_schemes: doc.security_schemes,
     };
     place_models(&mut forge);
     Ok(forge)
@@ -772,6 +774,7 @@ impl<'d> Builder<'d> {
             body,
             responses,
             errors,
+            security: operation.security.or(doc.security),
             extensions: definition.extensions,
         });
     }
