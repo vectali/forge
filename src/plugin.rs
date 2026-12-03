@@ -7,6 +7,7 @@ use rayon::prelude::*;
 
 use crate::Forge;
 
+pub mod csharp;
 pub mod go;
 pub mod python;
 pub mod ts;

@@ -93,6 +93,12 @@ struct GenerateArgs {
     /// Go package name. Defaults to sdk for the Go target.
     #[arg(long, value_name = "NAME")]
     go_package: Option<String>,
+    /// NuGet package ID for the csharp target (default: ApiSdk).
+    #[arg(long, value_name = "ID")]
+    csharp_package: Option<String>,
+    /// Root C# namespace (defaults to the package ID when valid).
+    #[arg(long, value_name = "NAMESPACE")]
+    csharp_namespace: Option<String>,
 }
 
 /// What forge generates an SDK with.
@@ -109,6 +115,8 @@ enum Target {
     Mcp,
     /// The Python generator.
     Python,
+    /// The C# SDK generator.
+    Csharp,
     /// A plugin compiled to a WebAssembly component, at the path.
     #[cfg(feature = "wasm")]
     #[strum(disabled)]
@@ -216,11 +224,22 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
     if !matches!(args.target, Target::Go) && (args.go_module.is_some() || args.go_package.is_some()) {
         return Err("--go-module and --go-package require --target go".into());
     }
+    if !matches!(args.target, Target::Csharp) && (args.csharp_package.is_some() || args.csharp_namespace.is_some()) {
+        return Err("C# options require --target csharp".into());
+    }
     match args.target {
         Target::Go => run_plugin(
             &go::Generator::new(
                 args.go_module.as_deref().unwrap_or("example.com/sdk"),
                 args.go_package.as_deref().unwrap_or("sdk"),
+            )?,
+            spec,
+            out,
+        ),
+        Target::Csharp => run_plugin(
+            &forge::csharp::Generator::new(
+                args.csharp_package.unwrap_or_else(|| "ApiSdk".into()),
+                args.csharp_namespace,
             )?,
             spec,
             out,

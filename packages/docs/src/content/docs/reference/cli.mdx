@@ -38,6 +38,8 @@ The following table lists the arguments and options for `forge generate`:
 | `--go-module <PATH>` | Go module import path. Defaults to `example.com/sdk`. Applies to `--target go`. |
 | `--go-package <NAME>` | Go package name. Defaults to `sdk`. Applies to `--target go`. |
 | `--out <OUT>` | Output directory. Created automatically if it does not exist. |
+| `--csharp-package <ID>` | NuGet package ID and project filename for `csharp`. Defaults to `ApiSdk`. |
+| `--csharp-namespace <NAMESPACE>` | Root namespace for `csharp`. Defaults to the package ID if valid, or its PascalCase spelling. |
 | `--help` | Prints command help. |
 
 `--input`, `--target`, and `--out` are required. `PATH` in `wasm://PATH` accepts either a relative path or an absolute path (such as `wasm:///opt/plugins/docs.wasm`).
@@ -49,6 +51,7 @@ Example invocations:
 ```sh
 forge generate --input openapi.json --target ts --out sdk
 forge generate --input openapi.json --target python --out python-sdk
+forge generate --input openapi.json --target csharp --out sdk-dotnet
 forge generate --input - --target mcp --out tools < openapi.json
 forge generate --input openapi.json --target wasm://plugin.wasm --out out
 ```

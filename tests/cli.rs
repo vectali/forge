@@ -355,3 +355,44 @@ fn inspect_methods_of_an_invalid_document() {
     let err = failure(inspect(&["methods", "-"], spec));
     assert!(err.contains("in the same group"), "{err}");
 }
+
+#[test]
+fn csharp() {
+    let out = std::env::temp_dir().join(format!("forge-cli-csharp-{}", std::process::id()));
+    let result = generate(
+        &[
+            "--input",
+            "-",
+            "--target",
+            "csharp",
+            "--out",
+            out.to_str().unwrap(),
+            "--csharp-package",
+            "Example.Sdk",
+            "--csharp-namespace",
+            "Example.Api",
+        ],
+        SPEC,
+    );
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(out.join("Example.Sdk.csproj").is_file());
+    let source = std::fs::read_to_string(out.join("Resources/AClient.cs")).unwrap();
+    assert!(source.contains("namespace Example.Api;"));
+    assert!(source.contains("GetAsync(AGetRequest? request = null, CancellationToken cancellationToken = default)"));
+    std::fs::remove_dir_all(out).unwrap();
+
+    let err = failure(generate(
+        &[
+            "--input",
+            "-",
+            "--target",
+            "ts",
+            "--out",
+            "sdk",
+            "--csharp-package",
+            "Example.Sdk",
+        ],
+        SPEC,
+    ));
+    assert!(err.contains("C# options require --target csharp"), "{err}");
+}
