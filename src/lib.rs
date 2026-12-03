@@ -6,6 +6,7 @@
 //! applying OpenAPI Overlays, or bundling external `$ref`s — run as separate
 //! commands or functions before constructing a [`Forge`].
 
+use std::collections::HashMap;
 use std::{iter, ptr, slice};
 
 mod arena;
@@ -14,6 +15,7 @@ mod link;
 mod method;
 mod name;
 mod plugin;
+mod security;
 mod types;
 #[cfg(feature = "wasm")]
 pub mod wasm;
@@ -22,11 +24,13 @@ mod wasm;
 pub use json::Json;
 pub use method::{Body, Content, Location, Response};
 pub use name::Name;
-pub use plugin::{Err, File, Plugin, ts, write};
+pub use plugin::{Err, File, Plugin, python, ts, write};
+pub use security::{SecurityRequirement, SecurityScheme};
 pub use types::{Array, Discriminator, Enum, EnumValue, Field, Intersection, Number, Object, Scalar, Type, Union};
 
 use arena::{List, Span, Str, Strings};
 use method::{BodyData, ResponseData};
+use security::{Requirement, SchemeData};
 use types::{EnumData, FieldData, TypeData, TypeId};
 
 /// A high-level representation of an OpenAPI document, for generating an
@@ -35,6 +39,8 @@ use types::{EnumData, FieldData, TypeData, TypeId};
 /// The default is an empty `Forge`, whose only group is the root.
 #[derive(Default)]
 pub struct Forge {
+    /// The API title, from `info.title`.
+    pub title: String,
     /// The version of the document.
     ///
     /// Corresponds to `info.version` in the
@@ -81,9 +87,16 @@ pub struct Forge {
     /// The `default` of every schema in the document that has one, used
     /// by a field or not, indexed by the `Id` a field keeps.
     defaults: Vec<Json>,
+    security_schemes: HashMap<String, SchemeData>,
+    security: List<Requirement>,
 }
 
 impl Forge {
+    /// Returns the security scheme declared under `name`, if any.
+    pub fn security_scheme(&self, name: &str) -> Option<SecurityScheme<'_>> {
+        self.security_schemes.get(name).map(SchemeData::get)
+    }
+
     /// Returns every group, depth first, starting with the root: each group
     /// comes before its subgroups, and all of them before its next sibling.
     /// Siblings are sorted by name. There is always a root, so there is
@@ -468,6 +481,25 @@ impl<'f> Method<'f> {
         Some(Type::new(self.forge, self.data().request?))
     }
 
+    /// Returns the path and query parameter fields in request order.
+    /// The body and header fields are available separately.
+    pub fn parameters(self) -> impl ExactSizeIterator<Item = (Field<'f>, Location)> {
+        let data = self.data();
+        let fields = match data.params.map(|id| &self.forge.types[id.index()]) {
+            Some(TypeData::Object(object)) => self.forge.fields.get(object.fields),
+            _ => &[],
+        };
+        fields.iter().zip(&data.locations).map(move |(data, &location)| {
+            (
+                Field {
+                    forge: self.forge,
+                    data,
+                },
+                location,
+            )
+        })
+    }
+
     /// Returns where `field` is sent, or `None` if it is not a parameter
     /// of the method.
     ///
@@ -540,6 +572,20 @@ impl<'f> Method<'f> {
     pub fn errors(self) -> impl ExactSizeIterator<Item = Response<'f>> {
         let forge = self.forge;
         self.data().errors.iter().map(move |data| Response::new(forge, data))
+    }
+
+    /// Returns the alternative security requirements of the operation, in
+    /// declaration order. An operation with no `security` inherits the
+    /// document's. An empty list requires no credentials.
+    pub fn security(self) -> impl ExactSizeIterator<Item = SecurityRequirement<'f>> {
+        self.forge
+            .security
+            .get(self.data().security)
+            .iter()
+            .map(move |data| SecurityRequirement {
+                forge: self.forge,
+                data,
+            })
     }
 
     /// Returns the value of the extension `name` of the method's operation,
@@ -916,6 +962,7 @@ struct MethodData {
     body: Option<BodyData>,
     responses: Vec<ResponseData>,
     errors: Vec<ResponseData>,
+    security: Span<Requirement>,
     /// The extensions of the operation that are not read, in
     /// `Forge::extensions`.
     extensions: Span<(String, Json)>,

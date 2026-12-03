@@ -21,6 +21,7 @@ use crate::arena::Id;
 use crate::arena::{List, Span, Str, Strings};
 use crate::json::Json;
 use crate::method::{BodyData, ContentData, ResponseData, is_json};
+use crate::security::SchemeData;
 use crate::types::{
     ArrayData, DiscriminatorData, EnumData, FieldData, NameId, ObjectData, TypeData, TypeId, UnionData,
 };
@@ -31,7 +32,7 @@ use crate::{
 use openapi::{
     Commands, ContentEncoding, Definition, Discriminator, Doc, Format, Info, Item, Literal, MediaType, Operation,
     Parameter, ParameterLocation, ParameterStyle, PathItem, Referable, RequestBody, Response, Schema, SchemaObject,
-    SchemaType, Server,
+    SchemaType, SecurityScheme, Server,
 };
 
 /// Reads a `Forge` from an OpenAPI document of version 3.0, 3.1 or 3.2,
@@ -46,7 +47,7 @@ use openapi::{
 /// `x-forge-method-name`, by an `operationId` such as `pets.list`, or
 /// `listPets` for a method of the root, as
 /// [`Method::name`](crate::Method::name) says. Webhooks, callbacks,
-/// response headers, cookie parameters and security are ignored. The
+/// response headers and cookie parameters are ignored. The
 /// extensions forge does not read are kept for plugins, as
 /// [`Forge::extensions`](crate::Forge::extensions) and the other handles'
 /// `extensions` say, except those of path items, which are ignored too.
@@ -105,6 +106,8 @@ fn build(mut doc: Doc) -> Result<Forge, Vec<String>> {
         }
     };
     builder.add_paths(doc.paths);
+    builder.context = Context::None;
+    let security_schemes = builder.security_schemes();
     let Builder {
         mut groups,
         methods,
@@ -140,6 +143,7 @@ fn build(mut doc: Doc) -> Result<Forge, Vec<String>> {
     }
     let mut forge = Forge {
         description: description(&info),
+        title: info.title,
         version: info.version,
         base_url: url,
         groups,
@@ -154,6 +158,8 @@ fn build(mut doc: Doc) -> Result<Forge, Vec<String>> {
         extensions,
         document_extensions,
         defaults,
+        security_schemes,
+        security: doc.requirements,
     };
     place_models(&mut forge);
     Ok(forge)
@@ -365,6 +371,7 @@ struct Index<'d> {
     request_bodies: HashMap<&'d str, Id<RequestBody>>,
     responses: HashMap<&'d str, Id<Response>>,
     path_items: HashMap<&'d str, Id<PathItem>>,
+    security_schemes: HashMap<&'d str, Id<SecurityScheme>>,
 }
 
 impl<'d> Index<'d> {
@@ -376,6 +383,7 @@ impl<'d> Index<'d> {
             request_bodies: by_name(doc, components.request_bodies),
             responses: by_name(doc, components.responses),
             path_items: by_name(doc, components.path_items),
+            security_schemes: by_name(doc, components.security_schemes),
         }
     }
 }
@@ -471,6 +479,27 @@ enum Context<'d> {
 }
 
 impl<'d> Builder<'d> {
+    fn security_schemes(&mut self) -> HashMap<String, SchemeData> {
+        let doc = self.doc;
+        let index = &self.index.security_schemes;
+        doc.list(doc.components.security_schemes)
+            .iter()
+            .filter_map(|&(name, _)| {
+                let name = doc.str(name);
+                let scheme = self.follow(index[name], index, "securitySchemes")?;
+                Some((
+                    name.to_owned(),
+                    SchemeData {
+                        ty: scheme.ty.clone(),
+                        name: scheme.name.clone(),
+                        location: scheme.location.clone(),
+                        scheme: scheme.scheme.clone(),
+                    },
+                ))
+            })
+            .collect()
+    }
+
     fn new(doc: &'d Doc, index: &'d Index<'d>, v30: bool, extensions: List<(String, Json)>) -> Builder<'d> {
         Builder {
             doc,
@@ -772,6 +801,7 @@ impl<'d> Builder<'d> {
             body,
             responses,
             errors,
+            security: operation.security.unwrap_or(doc.security),
             extensions: definition.extensions,
         });
     }

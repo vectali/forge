@@ -10,6 +10,7 @@
 //!
 //! ```text
 //! forge generate --input openapi.json --target ts --out sdk
+//! forge generate --input openapi.json --target python --out sdk
 //! forge generate --input openapi.json --target capnweb --out server
 //! forge generate --input openapi.json --target mcp --out tools
 //! forge generate --input openapi.json --target wasm://plugin.wasm --out sdk
@@ -25,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
-use forge::{Err, Forge, Plugin};
+use forge::{Err, Forge, Plugin, python};
 use strum::{EnumString, VariantNames};
 
 mod capnweb;
@@ -79,10 +80,9 @@ struct GenerateArgs {
     /// Deprecated: pass the document with `--input` (or `-i`) instead.
     #[arg(value_name = "SPEC", hide = true)]
     spec: Option<PathBuf>,
-    /// The language of the SDK: `ts` for TypeScript, `capnweb` for a Cap'n
-    /// Web server of the TypeScript SDK, which it imports from `#sdk`, `mcp`
-    /// for the tools of an MCP server in TypeScript, or `wasm://PATH` for the
-    /// plugin compiled to a WebAssembly component at PATH.
+    /// The target plugin: `ts` for TypeScript, `capnweb` for a Cap'n Web
+    /// server over that SDK, `mcp` for MCP tools, `python` for Python,
+    /// or `wasm://PATH` for a WebAssembly component at PATH.
     #[arg(long, value_parser = Target::parse)]
     target: Target,
     /// The directory to write the SDK to.
@@ -100,6 +100,8 @@ enum Target {
     Capnweb,
     /// The MCP generator, which generates the tools of an MCP server in TypeScript.
     Mcp,
+    /// The Python generator.
+    Python,
     /// A plugin compiled to a WebAssembly component, at the path.
     #[cfg(feature = "wasm")]
     #[strum(disabled)]
@@ -208,6 +210,7 @@ fn generate(args: GenerateArgs) -> Result<(), Err> {
         Target::Ts => run_plugin(&ts::Generator, spec, out),
         Target::Capnweb => run_plugin(&capnweb::Generator, spec, out),
         Target::Mcp => run_plugin(&mcp::Generator, spec, out),
+        Target::Python => run_plugin(&python::Generator, spec, out),
         #[cfg(feature = "wasm")]
         Target::Wasm(path) => {
             // Compiling the plugin and reading the document are both slow,

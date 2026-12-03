@@ -34,7 +34,7 @@ The following table lists the arguments and options for `forge generate`:
 | Argument | Description |
 | --- | --- |
 | `-i`, `--input <SPEC>` | Path to the prepared, self-contained OpenAPI JSON document, or `-` to read from standard input. |
-| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `capnweb` for a Cap'n Web server over that SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
+| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `capnweb` for a Cap'n Web server over that SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), `python` for the [Python SDK](/targets/python/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
 | `--out <OUT>` | Output directory. Created automatically if it does not exist. |
 | `--help` | Prints command help. |
 
@@ -46,6 +46,7 @@ Example invocations:
 
 ```sh
 forge generate --input openapi.json --target ts --out sdk
+forge generate --input openapi.json --target python --out python-sdk
 forge generate --input - --target mcp --out tools < openapi.json
 forge generate --input openapi.json --target wasm://plugin.wasm --out out
 ```

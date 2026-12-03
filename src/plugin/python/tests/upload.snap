@@ -1,0 +1,20 @@
+    def upload(
+        self,
+        *,
+        pet_id: str,
+        body: models.PetsAttachmentsUploadBody,
+        headers: Mapping[str, str] | None = None,
+    ) -> models.Attachment:
+        """Upload files for a pet."""
+        return _t.cast(
+            "models.Attachment",
+            self._transport.request(
+                _PETS_ATTACHMENTS_UPLOAD,
+                path={
+                    "pet-id": pet_id,
+                },
+                headers=headers,
+                body=body,
+                content_type="multipart/form-data",
+            ),
+        )

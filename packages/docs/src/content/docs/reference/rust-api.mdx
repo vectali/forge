@@ -47,6 +47,7 @@ The following signatures summarize `Forge`, `Group`, `Method`, `Model`, and thei
 
 ```rust
 pub struct Forge {               // Default: an empty forge, whose only group is the root
+    pub title: String,
     pub version: String,
     pub description: String,
     pub base_url: String,
@@ -54,6 +55,7 @@ pub struct Forge {               // Default: an empty forge, whose only group is
 }
 impl Forge {
     pub fn groups(&self) -> impl Iterator<Item = Group<'_>>; // depth first, the root first
+    pub fn security_scheme(&self, name: &str) -> Option<SecurityScheme<'_>>;
     pub fn extension(&self, name: &str) -> Option<&Json>;
     pub fn extensions(&self) -> impl ExactSizeIterator<Item = (&str, &Json)>;
 }
@@ -81,11 +83,13 @@ impl<'f> Method<'f> {           // Copy, Eq, Hash
     pub fn is_hidden(self) -> bool;
     pub fn confirmation(self) -> Option<&'f str>;
     pub fn request(self) -> Option<Type<'f>>;
+    pub fn parameters(self) -> impl ExactSizeIterator<Item = (Field<'f>, Location)>;
     pub fn location(self, field: Field<'f>) -> Option<Location>;
     pub fn headers(self) -> Option<Object<'f>>;
     pub fn body(self) -> Option<Body<'f>>;
     pub fn responses(self) -> impl ExactSizeIterator<Item = Response<'f>>;
     pub fn errors(self) -> impl ExactSizeIterator<Item = Response<'f>>;
+    pub fn security(self) -> impl ExactSizeIterator<Item = SecurityRequirement<'f>>;
     pub fn extension(self, name: &str) -> Option<&'f Json>;
     pub fn extensions(self) -> impl ExactSizeIterator<Item = (&'f str, &'f Json)>;
 }
@@ -138,6 +142,25 @@ impl<'f> Content<'f> {
     pub fn ty(self) -> Type<'f>;
     pub fn extension(self, name: &str) -> Option<&'f Json>;
     pub fn extensions(self) -> impl ExactSizeIterator<Item = (&'f str, &'f Json)>;
+}
+```
+
+### Security
+
+`Method::security` exposes the alternatives effective on that operation. Each alternative lists the required scheme names and their scopes or roles. An empty requirement allows anonymous access.
+
+```rust
+impl<'f> SecurityRequirement<'f> {
+    pub fn schemes(self) -> impl ExactSizeIterator<Item = (&'f str, Option<SecurityScheme<'f>>, &'f [String])>;
+}
+
+pub enum SecurityScheme<'f> {
+    ApiKey { name: &'f str, location: &'f str },
+    Http(&'f str),
+    OAuth2,
+    OpenIdConnect,
+    MutualTls,
+    Other(&'f str),
 }
 ```
 

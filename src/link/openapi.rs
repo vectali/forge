@@ -28,6 +28,7 @@ use super::read::{Keys, first, keys};
 use crate::Name;
 use crate::arena::{Id, List, Span, Str, Strings};
 use crate::json::{self, Json};
+use crate::security::Requirement;
 
 /// An OpenAPI document: the fields of the OpenAPI Object at its root, and
 /// the arenas of the objects in it.
@@ -44,6 +45,8 @@ pub(super) struct Doc {
     /// extensions.
     pub(super) paths: Span<(Str, Id<PathItem>)>,
     pub(super) components: Components,
+    pub(super) security: Span<Requirement>,
+    pub(super) requirements: List<Requirement>,
     pub(super) commands: Commands,
     /// The extensions of the OpenAPI Object that are not read, in
     /// `extensions`.
@@ -65,6 +68,7 @@ pub(super) struct Doc {
     responses: Vec<Response>,
     schemas: Vec<SchemaObject>,
     discriminators: Vec<Discriminator>,
+    security_schemes: Vec<SecurityScheme>,
 
     path_item_entries: List<(Str, Id<PathItem>)>,
     operation_entries: List<(Str, Id<Operation>)>,
@@ -72,6 +76,7 @@ pub(super) struct Doc {
     parameter_entries: List<(Str, Id<Parameter>)>,
     request_body_entries: List<(Str, Id<RequestBody>)>,
     response_entries: List<(Str, Id<Response>)>,
+    security_scheme_entries: List<(Str, Id<SecurityScheme>)>,
     /// The `content` of parameters, request bodies and responses.
     media_type_entries: List<(Str, MediaType)>,
     schema_lists: List<Schema>,
@@ -146,6 +151,7 @@ arenas!(Node, arena, arena_mut, Vec {
     Response => responses,
     SchemaObject => schemas,
     Discriminator => discriminators,
+    SecurityScheme => security_schemes,
     Json => defaults,
 });
 
@@ -156,6 +162,7 @@ arenas!(Item, list, list_mut, List {
     (Str, Id<Parameter>) => parameter_entries,
     (Str, Id<RequestBody>) => request_body_entries,
     (Str, Id<Response>) => response_entries,
+    (Str, Id<SecurityScheme>) => security_scheme_entries,
     (Str, MediaType) => media_type_entries,
     Schema => schema_lists,
     (Str, Schema) => schema_entries,
@@ -164,6 +171,7 @@ arenas!(Item, list, list_mut, List {
     Str => str_lists,
     (Str, Str) => str_entries,
     Definition => aliases,
+    Requirement => requirements,
 });
 
 /// The Info Object.
@@ -200,6 +208,17 @@ pub(super) struct Components {
     pub(super) request_bodies: Span<(Str, Id<RequestBody>)>,
     pub(super) responses: Span<(Str, Id<Response>)>,
     pub(super) path_items: Span<(Str, Id<PathItem>)>,
+    pub(super) security_schemes: Span<(Str, Id<SecurityScheme>)>,
+}
+
+/// A Security Scheme Object, or a reference to one.
+#[derive(Default)]
+pub(super) struct SecurityScheme {
+    reference: Str,
+    pub(super) ty: String,
+    pub(super) name: String,
+    pub(super) location: String,
+    pub(super) scheme: String,
 }
 
 /// A Path Item Object, or a `$ref` to one.
@@ -239,6 +258,7 @@ pub(super) struct Operation {
     pub(super) deprecated: bool,
     pub(super) parameters: Span<Id<Parameter>>,
     pub(super) request_body: Option<Id<RequestBody>>,
+    pub(super) security: Option<Span<Requirement>>,
     /// Each response by status, in the order they are written, leaving
     /// out extensions.
     pub(super) responses: Span<(Str, Id<Response>)>,
@@ -558,6 +578,12 @@ impl Referable for Response {
     }
 }
 
+impl Referable for SecurityScheme {
+    fn reference(&self) -> Str {
+        self.reference
+    }
+}
+
 impl ParameterLocation {
     /// Returns the location as the document writes it, such as `query`.
     pub(super) fn as_str(self) -> &'static str {
@@ -736,6 +762,14 @@ impl<T: Read> Read for Nullable<T> {
 
 /// Reads an array, each element with `T`, as a list.
 struct Seq<T>(PhantomData<T>);
+
+impl Read for Requirement {
+    type Out = Requirement;
+
+    fn read<'de, D: Deserializer<'de>>(_: &mut Doc, deserializer: D) -> Result<Requirement, D::Error> {
+        Requirement::deserialize(deserializer)
+    }
+}
 
 impl<T: Read> Read for Seq<T>
 where
@@ -1120,6 +1154,7 @@ keys! {
         Servers = "servers",
         Paths = "paths",
         Components = "components",
+        Security = "security",
         Commands = "x-forge-commands",
     }
 }
@@ -1149,6 +1184,7 @@ impl<'de> Visitor<'de> for DocumentVisitor<'_> {
                 DocumentKey::Components => {
                     doc.components = map.next_value_seed(seed::<Components>(doc))?;
                 }
+                DocumentKey::Security => doc.security = map.next_value_seed(seed::<Seq<Requirement>>(doc))?,
                 DocumentKey::Commands => doc.commands = map.next_value()?,
                 DocumentKey::Other => skip(&mut map)?,
             }
@@ -1197,6 +1233,7 @@ keys! {
         RequestBodies = "requestBodies",
         Responses = "responses",
         PathItems = "pathItems",
+        SecuritySchemes = "securitySchemes",
     }
 }
 
@@ -1225,10 +1262,45 @@ impl ReadObject for Components {
                 ComponentsKey::PathItems => {
                     components.path_items = map.next_value_seed(seed::<AllEntries<PathItem>>(doc))?;
                 }
+                ComponentsKey::SecuritySchemes => {
+                    components.security_schemes = map.next_value_seed(seed::<AllEntries<SecurityScheme>>(doc))?;
+                }
                 ComponentsKey::Other => skip(&mut map)?,
             }
         }
         Ok(components)
+    }
+}
+
+keys! {
+    SecuritySchemeKey {
+        Ref = "$ref",
+        Type = "type",
+        Name = "name",
+        In = "in",
+        Scheme = "scheme",
+    }
+}
+
+impl ReadObject for SecurityScheme {
+    type Out = Id<SecurityScheme>;
+    const EXPECTING: &'static str = "a Security Scheme Object";
+
+    fn read_object<'de, A: MapAccess<'de>>(doc: &mut Doc, mut map: A) -> Result<Id<SecurityScheme>, A::Error> {
+        let mut scheme = SecurityScheme::default();
+        let mut seen = 0;
+        while let Some(key) = map.next_key::<SecuritySchemeKey>()? {
+            key.once(&mut seen)?;
+            match key {
+                SecuritySchemeKey::Ref => scheme.reference = map.next_value_seed(seed::<Reference>(doc))?,
+                SecuritySchemeKey::Type => scheme.ty = map.next_value()?,
+                SecuritySchemeKey::Name => scheme.name = map.next_value()?,
+                SecuritySchemeKey::In => scheme.location = map.next_value()?,
+                SecuritySchemeKey::Scheme => scheme.scheme = map.next_value()?,
+                SecuritySchemeKey::Other => skip(&mut map)?,
+            }
+        }
+        Ok(doc.add(scheme))
     }
 }
 
@@ -1500,6 +1572,7 @@ keys! {
         Parameters = "parameters",
         RequestBody = "requestBody",
         Responses = "responses",
+        Security = "security",
     }
 }
 
@@ -1545,6 +1618,9 @@ impl ReadObject for Operation {
                 }
                 OperationKey::Responses => {
                     operation.responses = map.next_value_seed(seed::<Entries<Response, true>>(doc))?;
+                }
+                OperationKey::Security => {
+                    operation.security = Some(map.next_value_seed(seed::<Seq<Requirement>>(doc))?)
                 }
                 OperationKey::Other => skip(&mut map)?,
             }
