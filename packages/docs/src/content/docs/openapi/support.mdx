@@ -23,9 +23,9 @@ The following table lists top-level document features and how Forge handles them
 | `info` | `title`, `summary`, and `description` become `forge.description`. `version` becomes `forge.version`. |
 | `servers` | The first server's `url`, with variables replaced by their defaults, sets `base_url`. An undefined variable produces an error. |
 | `paths` | Read. |
-| `components` | `schemas`, `parameters`, `requestBodies`, `responses`, and `pathItems` are read. |
+| `components` | `schemas`, `parameters`, `requestBodies`, `responses`, `pathItems`, and `securitySchemes` are read. |
 | `webhooks` | Ignored. |
-| `security`, `securitySchemes` | Ignored. |
+| `security`, `securitySchemes` | Read for native plugins. Refer to [Go SDK](/targets/go/#client-and-requests) for supported authentication schemes. |
 | `tags`, `externalDocs` | Ignored. |
 | `x-forge-commands` | Read. Refer to [Extensions](/openapi/extensions/#x-forge-commands). |
 | External `$ref` | Not covered yet. Bundle external references into one document first. |
@@ -46,7 +46,8 @@ The following table lists path item and operation features:
 | `operationId` | Read as [`<group>.<method>`](/openapi/naming/). |
 | `tags` | Ignored. |
 | `callbacks` | Ignored. |
-| `security`, `servers` on an operation | Ignored. |
+| `security` on an operation | Read. Overrides the document-level alternatives. |
+| `servers` on an operation | Ignored. |
 
 ## Parameters
 
@@ -78,7 +79,8 @@ The following table lists request body and response features:
 | Response `headers` | Ignored. |
 | `links` | Ignored. |
 | Media type `schema` | Read for every media type. |
-| Media type `encoding`, `example`, `examples` | Ignored. |
+| Media type `encoding` | The property's `contentType` is read for native plugins. |
+| Media type `example`, `examples` | Ignored. |
 
 Forge recognizes `application/json` and any media type ending in `+json` as JSON, ignoring case and media type parameters.
 
@@ -91,6 +93,7 @@ The following table lists JSON Schema and OpenAPI schema keywords:
 | `type` (including type arrays) | Read. |
 | `format` | Read for `date-time`, `date`, `uuid`, `byte`, `binary`, and [number formats](/concepts/types/#numbers). Other formats remain strings. |
 | `contentEncoding: base64` | Read as `Bytes`. |
+| `contentMediaType` | Read on property schemas for native plugins, including on references and array items. |
 | `nullable` | Read in every OpenAPI version. |
 | `enum`, `const` | Read. An `enum` containing an object or array value becomes `Unknown`. |
 | `properties`, `required` | Read. |

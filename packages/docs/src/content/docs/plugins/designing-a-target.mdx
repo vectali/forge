@@ -6,7 +6,7 @@ sidebar:
   order: 9
 ---
 
-Forge hands every target a parsed, validated API model. Designing a target means deciding how to turn that model into idiomatic output for your users. This page outlines the core design decisions every generator makes and compares how the built-in TypeScript SDK and Model Context Protocol (MCP) tool plugins answer each one. Both built-in targets are plugins like any other.
+Forge hands every target a parsed, validated API model. Designing a target means deciding how to turn that model into idiomatic output for your users. This page outlines the core design decisions every generator makes and compares how the built-in TypeScript SDK and Model Context Protocol (MCP) tool plugins answer each one. Built-in targets are plugins like any other.
 
 ## File layout
 
@@ -16,7 +16,7 @@ When each group's files depend only on that group, a native plugin can build the
 
 ## Name conventions
 
-Choose a casing convention for each identifier kind and render [names](/concepts/names/) consistently. The following table compares how the built-in targets format names:
+Choose a casing convention for each identifier kind and render [names](/concepts/names/) consistently. The following table compares naming in the TypeScript and MCP targets:
 
 | Element | TypeScript SDK | MCP tools |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ By contrast, the MCP target emits JSON Schema constants in each group's `schemas
 
 Forge attaches metadata that CLIs, SDKs, documentation sites, and agents can act on:
 
-- **`is_hidden()`**: Omit hidden methods from listings such as CLI help. Neither built-in target filters hidden methods out.
+- **`is_hidden()`**: Omit hidden methods from listings such as CLI help. The TypeScript and MCP targets keep hidden methods.
 - **`confirmation()`**: The MCP target marks methods with confirmation text as destructive and non-read-only, and appends `"Confirm with the user before calling this tool."` along with the custom prompt to the tool description. A CLI can prompt interactively.
 - **`is_deprecated()`**: The TypeScript target emits `@deprecated` JSDoc tags on deprecated methods, models, and fields. The MCP target skips deprecated methods.
 - **`availability()`**: The MCP target adds stage notes such as `"This method is beta."` or `"This method is in preview."` to tool descriptions. Documentation sites can render stage badges, and CLIs can gate alpha commands behind a flag.
@@ -85,7 +85,7 @@ Generated code is reviewed in diffs and checked in continuous integration (CI). 
 
 - Sort collections whose order Forge leaves unspecified: object fields, union members, and models in a group. For example, the TypeScript target sorts fields by wire name and models by schema name.
 - Never write timestamps or generator build numbers into generated files.
-- Include a generated-file header warning contributors not to edit files by hand, as both built-in targets do.
+- Include a generated-file header warning contributors not to edit files by hand, as the TypeScript and MCP targets do.
 
 ## Related resources
 

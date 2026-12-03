@@ -1,8 +1,11 @@
 //! The locations of a method's parameters, and its body and responses.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::arena::{Span, Str};
+use serde::Deserialize;
+
+use crate::arena::{Id, Span, Str};
 use crate::types::TypeId;
 use crate::{Forge, Json, Type};
 
@@ -32,6 +35,62 @@ pub enum Location {
         /// default.
         exploded: bool,
     },
+}
+
+/// How a security scheme sends credentials.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecurityScheme<'f> {
+    /// An HTTP bearer token. OAuth 2.0 and OpenID Connect also use this transport.
+    Bearer,
+    /// HTTP Basic authentication.
+    Basic,
+    /// An API key in the named HTTP header.
+    Header(&'f str),
+    /// An API key in the named query parameter.
+    Query(&'f str),
+    /// An API key in the named cookie.
+    Cookie(&'f str),
+    /// A client certificate supplied by the HTTP transport.
+    MutualTls,
+}
+
+/// An alternative in a security requirement list, mapping scheme names to scopes.
+pub type SecurityRequirement = BTreeMap<String, Vec<String>>;
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct SecuritySchemeData {
+    #[serde(rename = "$ref")]
+    pub(crate) reference: Option<String>,
+    #[serde(rename = "type")]
+    kind: String,
+    scheme: String,
+    #[serde(rename = "in")]
+    location: String,
+    name: String,
+}
+
+impl SecuritySchemeData {
+    pub(crate) fn transport(&self) -> Option<SecurityScheme<'_>> {
+        match (self.kind.as_str(), self.location.as_str()) {
+            ("http", _) if self.scheme.eq_ignore_ascii_case("bearer") => Some(SecurityScheme::Bearer),
+            ("http", _) if self.scheme.eq_ignore_ascii_case("basic") => Some(SecurityScheme::Basic),
+            ("oauth2" | "openIdConnect", _) => Some(SecurityScheme::Bearer),
+            ("mutualTLS", _) => Some(SecurityScheme::MutualTls),
+            ("apiKey", "header") => Some(SecurityScheme::Header(&self.name)),
+            ("apiKey", "query") => Some(SecurityScheme::Query(&self.name)),
+            ("apiKey", "cookie") => Some(SecurityScheme::Cookie(&self.name)),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) type PartEncodings = BTreeMap<String, PartEncoding>;
+
+#[derive(Deserialize)]
+pub(crate) struct PartEncoding {
+    #[serde(rename = "contentType")]
+    content_type: Option<String>,
 }
 
 /// The request body of a [`Method`](crate::Method).
@@ -192,6 +251,14 @@ impl<'f> Content<'f> {
         Type::new(self.forge, self.data.ty)
     }
 
+    /// Returns the declared `encoding.contentType` for the named body property.
+    pub fn part_content_type(self, name: &str) -> Option<&'f str> {
+        self.forge.encodings[self.data.encoding?.index()]
+            .get(name)?
+            .content_type
+            .as_deref()
+    }
+
     /// Returns the value of the extension `name` of the content, or `None`
     /// if it has none: the first one [`extensions`](Content::extensions)
     /// gives.
@@ -252,6 +319,7 @@ pub(crate) struct ResponseData {
 
 pub(crate) struct ContentData {
     pub(crate) media_type: Str,
+    pub(crate) encoding: Option<Id<PartEncodings>>,
     pub(crate) ty: TypeId,
     pub(crate) description: Str,
     /// The extensions of the Media Type Object, then those of its schema

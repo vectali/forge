@@ -1,0 +1,193 @@
+{
+  "openapi": "3.1.1",
+  "info": { "title": "Asset API", "version": "1.0.0" },
+  "servers": [{ "url": "https://files.example.com/v1" }],
+  "security": [{ "Bearer": [] }],
+  "paths": {
+    "/assets": {
+      "post": {
+        "operationId": "assets.create",
+        "summary": "Creates an asset.",
+        "security": [{ "HeaderKey": [], "QueryKey": [] }, { "Bearer": [] }],
+        "parameters": [
+          { "in": "header", "name": "Idempotency-Key", "schema": { "type": "string" } },
+          { "in": "query", "name": "labels", "schema": { "type": "array", "items": { "type": "string" } } },
+          {
+            "in": "query",
+            "name": "ids",
+            "explode": false,
+            "schema": { "type": "array", "items": { "type": "integer" } }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "schema": { "type": "object", "additionalProperties": { "type": "string" } }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/vnd.asset+json": { "schema": { "$ref": "#/components/schemas/Asset" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "New asset",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Asset" } } }
+          }
+        }
+      }
+    },
+    "/assets/{asset_id}": {
+      "get": {
+        "operationId": "assets.files.download",
+        "parameters": [{ "in": "path", "name": "asset_id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "A file",
+            "content": {
+              "image/svg+xml": {},
+              "application/pdf": {},
+              "application/postscript": {},
+              "image/vnd.dxf": {},
+              "application/octet-stream": {}
+            }
+          },
+          "429": { "description": "Too many requests" }
+        }
+      },
+      "delete": {
+        "operationId": "assets.delete",
+        "responses": { "204": { "description": "Deleted" } }
+      }
+    },
+    "/archive": {
+      "post": {
+        "operationId": "assets.archive",
+        "responses": { "204": { "description": "Archived" } }
+      }
+    },
+    "/restore": {
+      "post": {
+        "operationId": "assets.archive.restore",
+        "responses": { "204": { "description": "Restored" } }
+      }
+    },
+    "/files": {
+      "post": {
+        "operationId": "assets.files.upload",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": { "$ref": "#/components/schemas/Upload" },
+              "encoding": {
+                "file": { "contentType": "image/png" },
+                "extra_files": { "contentType": "application/pdf" }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Uploaded" },
+          "2XX": { "description": "Receipt", "content": { "application/json": { "schema": { "type": "string" } } } }
+        }
+      }
+    },
+    "/alternate": {
+      "post": {
+        "operationId": "assets.alternate",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/Asset" } },
+            "application/octet-stream": {},
+            "text/plain": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/pdf": {},
+              "application/json": { "schema": { "$ref": "#/components/schemas/Asset" } },
+              "application/vnd.receipt+json": { "schema": { "type": "boolean" } }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "security": [],
+        "responses": { "204": { "description": "Available" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Bearer": { "type": "http", "scheme": "bearer" },
+      "HeaderKey": { "$ref": "#/components/securitySchemes/OriginalHeader" },
+      "OriginalHeader": { "type": "apiKey", "in": "header", "name": "X-API-Key" },
+      "QueryKey": { "type": "apiKey", "in": "query", "name": "api_key" }
+    },
+    "schemas": {
+      "Asset": {
+        "allOf": [
+          { "$ref": "#/components/schemas/AssetBase" },
+          { "type": "object", "properties": { "status": { "$ref": "#/components/schemas/Status" } } }
+        ]
+      },
+      "AssetBase": {
+        "type": "object",
+        "required": ["id", "active", "created_at", "data", "label"],
+        "additionalProperties": { "type": "integer" },
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "active": { "type": "boolean" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "data": { "type": "string", "contentEncoding": "base64" },
+          "label": { "type": ["string", "null"] },
+          "note": { "type": ["string", "null"] },
+          "details": { "$ref": "#/components/schemas/Details" },
+          "parent": { "$ref": "#/components/schemas/AssetBase" },
+          "list": { "type": "array", "items": { "type": "string" } },
+          "odd,key": { "type": ["string", "null"] },
+          "related": { "$ref": "#/components/schemas/AssetList" }
+        }
+      },
+      "AssetList": { "type": "array", "items": { "$ref": "#/components/schemas/AssetBase" } },
+      "Details": {
+        "oneOf": [{ "$ref": "#/components/schemas/Vector" }, { "$ref": "#/components/schemas/Raster" }],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "vector": "#/components/schemas/Vector",
+            "raster": "#/components/schemas/Raster"
+          }
+        }
+      },
+      "Vector": {
+        "type": "object",
+        "required": ["kind", "width"],
+        "properties": { "kind": { "type": "string", "const": "vector" }, "width": { "type": "integer" } }
+      },
+      "Raster": {
+        "type": "object",
+        "required": ["kind", "height"],
+        "properties": { "kind": { "type": "string", "const": "raster" }, "height": { "type": "integer" } }
+      },
+      "Status": { "type": "string", "enum": ["pending", "ready", "needs-review"] },
+      "Upload": {
+        "type": "object",
+        "required": ["file", "caption"],
+        "properties": {
+          "caption": { "type": "string" },
+          "file": { "type": "string", "format": "binary" },
+          "extra_files": { "type": "array", "items": {} },
+          "settings": { "type": "object", "additionalProperties": { "type": "boolean" } },
+          "thumbnail": { "contentMediaType": "image/svg+xml" }
+        }
+      }
+    }
+  }
+}

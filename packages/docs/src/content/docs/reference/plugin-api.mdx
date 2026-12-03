@@ -6,7 +6,7 @@ sidebar:
   order: 3
 ---
 
-`@cloudflare/forge/plugin` provides the runtime and type definitions (`plugin/plugin.d.ts`) for [TypeScript plugins](/plugins/typescript/). Every model property is read-only, and each part of the model returns a stable object instance so you can compare handles with `===`.
+`@cloudflare/forge/plugin` provides the runtime and type definitions (`plugin/plugin.d.ts`) for [TypeScript plugins](/plugins/typescript/). Security requirements and multipart encoding metadata are available in the native Rust API. Every model property is read-only, and each part of the model returns a stable object instance so you can compare handles with `===`.
 
 The root `@cloudflare/forge` package exports the same model types alongside `parse` for reading supported documents outside a plugin. For usage details, refer to [Read an API description in JavaScript](/guides/parse/).
 

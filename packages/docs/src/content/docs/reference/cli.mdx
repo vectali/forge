@@ -34,7 +34,9 @@ The following table lists the arguments and options for `forge generate`:
 | Argument | Description |
 | --- | --- |
 | `-i`, `--input <SPEC>` | Path to the prepared, self-contained OpenAPI JSON document, or `-` to read from standard input. |
-| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `capnweb` for a Cap'n Web server over that SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
+| `--target <TARGET>` | Target plugin: `ts` for the [TypeScript SDK](/targets/typescript/), `go` for the [Go SDK](/targets/go/), `capnweb` for a Cap'n Web server over that SDK (imported from `#sdk`), `mcp` for [Model Context Protocol (MCP) tools](/targets/mcp/), or `wasm://PATH` for a [WebAssembly plugin](/plugins/overview/) at `PATH`. |
+| `--go-module <PATH>` | Go module import path. Defaults to `example.com/sdk`. Applies to `--target go`. |
+| `--go-package <NAME>` | Go package name. Defaults to `sdk`. Applies to `--target go`. |
 | `--out <OUT>` | Output directory. Created automatically if it does not exist. |
 | `--help` | Prints command help. |
 

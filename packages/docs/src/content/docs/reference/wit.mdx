@@ -8,7 +8,7 @@ sidebar:
 
 Forge WebAssembly plugins are components implementing the `plugin` world in the `forge:plugin` WebAssembly Interface Type (WIT) package. The world exports `generate`, which the host invokes with the complete model serialized as one `forge` record.
 
-This page summarizes how to read the WIT, the top-level `forge` record, and both worlds. Obtain the complete annotated WIT file by running `forge-plugin wit`, importing `@cloudflare/forge/plugin/forge.wit`, or reading `forge::wasm::WIT` in Rust. Every field preserves the exact semantics and ordering documented in [Rust API](/reference/rust-api/), flattened into numeric IDs and records.
+This page summarizes how to read the WIT, the top-level `forge` record, and both worlds. Obtain the complete annotated WIT file by running `forge-plugin wit`, importing `@cloudflare/forge/plugin/forge.wit`, or reading `forge::wasm::WIT` in Rust. Every field preserves the exact semantics and ordering documented in [Rust API](/reference/rust-api/), flattened into numeric IDs and records. Security requirements and multipart encoding metadata are available in the native Rust API.
 
 ## Data representation
 

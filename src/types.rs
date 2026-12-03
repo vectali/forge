@@ -349,6 +349,12 @@ impl<'f> Field<'f> {
         Type::new(self.forge, self.data.ty)
     }
 
+    /// Returns the schema's `contentMediaType`, including on a referenced
+    /// schema or an array item, when it is present.
+    pub fn content_media_type(self) -> Option<&'f str> {
+        (!self.data.content_media_type.is_empty()).then(|| self.forge.strings.get(self.data.content_media_type))
+    }
+
     /// Returns a description of the property, or an empty string if it has
     /// none.
     ///
@@ -548,6 +554,10 @@ impl<'f> Union<'f> {
 }
 
 impl<'f> Intersection<'f> {
+    pub(crate) fn same_members(self, other: Self) -> bool {
+        std::ptr::eq(self.members, other.members)
+    }
+
     /// Returns the members, in an unspecified order, except in a
     /// [`Method::request`](crate::Method::request).
     pub fn members(self) -> impl ExactSizeIterator<Item = Type<'f>> {
@@ -661,6 +671,7 @@ pub(crate) struct FieldData {
     pub(crate) deprecated: bool,
     pub(crate) read_only: bool,
     pub(crate) sensitive: bool,
+    pub(crate) content_media_type: Str,
     /// The default, in `Forge::defaults`.
     pub(crate) default: Option<Id<Json>>,
     /// The extensions of the parameter and its schema, or of the

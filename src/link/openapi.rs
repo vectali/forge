@@ -17,7 +17,7 @@
 //! Request Body Object, a Response Object, a Media Type Object and a Schema
 //! Object. They are the one part of a document kept without being read.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -28,6 +28,7 @@ use super::read::{Keys, first, keys};
 use crate::Name;
 use crate::arena::{Id, List, Span, Str, Strings};
 use crate::json::{self, Json};
+use crate::method::{PartEncodings, SecurityRequirement, SecuritySchemeData};
 
 /// An OpenAPI document: the fields of the OpenAPI Object at its root, and
 /// the arenas of the objects in it.
@@ -44,6 +45,10 @@ pub(super) struct Doc {
     /// extensions.
     pub(super) paths: Span<(Str, Id<PathItem>)>,
     pub(super) components: Components,
+    pub(super) security_schemes: BTreeMap<String, SecuritySchemeData>,
+    pub(super) document_security: Span<SecurityRequirement>,
+    pub(super) security: List<SecurityRequirement>,
+    pub(super) encodings: Vec<PartEncodings>,
     pub(super) commands: Commands,
     /// The extensions of the OpenAPI Object that are not read, in
     /// `extensions`.
@@ -239,6 +244,7 @@ pub(super) struct Operation {
     pub(super) deprecated: bool,
     pub(super) parameters: Span<Id<Parameter>>,
     pub(super) request_body: Option<Id<RequestBody>>,
+    pub(super) security: Option<Span<SecurityRequirement>>,
     /// Each response by status, in the order they are written, leaving
     /// out extensions.
     pub(super) responses: Span<(Str, Id<Response>)>,
@@ -351,6 +357,7 @@ pub(super) struct Response {
 pub(super) struct MediaType {
     /// The schema, or `true` for any value if there is none.
     pub(super) schema: Schema,
+    pub(super) encoding: Option<Id<PartEncodings>>,
     /// The extensions that are not read, in `Doc::extensions`.
     pub(super) extensions: Span<(String, Json)>,
 }
@@ -380,6 +387,7 @@ pub(super) struct SchemaObject {
     pub(super) types: Span<SchemaType>,
     pub(super) format: Format,
     pub(super) content_encoding: ContentEncoding,
+    pub(super) content_media_type: Str,
     pub(super) nullable: bool,
     /// The values of `enum`, or none without it. An empty `enum`, which
     /// allows no value, is read as none.
@@ -1069,7 +1077,7 @@ fn next_key<'de, K: Keys, A: MapAccess<'de>>(
 }
 
 keys! {
-    MediaTypeKey { Schema = "schema", }
+    MediaTypeKey { Schema = "schema", Encoding = "encoding", }
 }
 
 impl ReadObject for MediaType {
@@ -1084,6 +1092,11 @@ impl ReadObject for MediaType {
             key.once(&mut seen)?;
             match key {
                 MediaTypeKey::Schema => media_type.schema = map.next_value_seed(seed::<Schema>(doc))?,
+                MediaTypeKey::Encoding => {
+                    let encoding = map.next_value()?;
+                    media_type.encoding = Some(Id::new(doc.encodings.len()));
+                    doc.encodings.push(encoding);
+                }
                 MediaTypeKey::Other => skip(&mut map)?,
             }
         }
@@ -1120,6 +1133,7 @@ keys! {
         Servers = "servers",
         Paths = "paths",
         Components = "components",
+        Security = "security",
         Commands = "x-forge-commands",
     }
 }
@@ -1148,6 +1162,9 @@ impl<'de> Visitor<'de> for DocumentVisitor<'_> {
                 }
                 DocumentKey::Components => {
                     doc.components = map.next_value_seed(seed::<Components>(doc))?;
+                }
+                DocumentKey::Security => {
+                    doc.document_security = doc.security.extend(map.next_value::<Vec<_>>()?);
                 }
                 DocumentKey::Commands => doc.commands = map.next_value()?,
                 DocumentKey::Other => skip(&mut map)?,
@@ -1197,6 +1214,7 @@ keys! {
         RequestBodies = "requestBodies",
         Responses = "responses",
         PathItems = "pathItems",
+        SecuritySchemes = "securitySchemes",
     }
 }
 
@@ -1225,6 +1243,7 @@ impl ReadObject for Components {
                 ComponentsKey::PathItems => {
                     components.path_items = map.next_value_seed(seed::<AllEntries<PathItem>>(doc))?;
                 }
+                ComponentsKey::SecuritySchemes => doc.security_schemes = map.next_value()?,
                 ComponentsKey::Other => skip(&mut map)?,
             }
         }
@@ -1500,6 +1519,7 @@ keys! {
         Parameters = "parameters",
         RequestBody = "requestBody",
         Responses = "responses",
+        Security = "security",
     }
 }
 
@@ -1545,6 +1565,9 @@ impl ReadObject for Operation {
                 }
                 OperationKey::Responses => {
                     operation.responses = map.next_value_seed(seed::<Entries<Response, true>>(doc))?;
+                }
+                OperationKey::Security => {
+                    operation.security = Some(doc.security.extend(map.next_value::<Vec<_>>()?));
                 }
                 OperationKey::Other => skip(&mut map)?,
             }
@@ -1716,6 +1739,7 @@ keys! {
         Type = "type",
         Format = "format",
         ContentEncoding = "contentEncoding",
+        ContentMediaType = "contentMediaType",
         Nullable = "nullable",
         Enum = "enum",
         Const = "const",
@@ -1760,6 +1784,7 @@ impl ReadObject for SchemaObject {
                 SchemaKey::Type => schema.types = map.next_value_seed(seed::<Types>(doc))?,
                 SchemaKey::Format => schema.format = map.next_value()?,
                 SchemaKey::ContentEncoding => schema.content_encoding = map.next_value()?,
+                SchemaKey::ContentMediaType => schema.content_media_type = map.next_value_seed(seed::<ReadStr>(doc))?,
                 SchemaKey::Nullable => schema.nullable = map.next_value()?,
                 SchemaKey::Enum => schema.values = map.next_value_seed(seed::<Seq<Literal>>(doc))?,
                 SchemaKey::Const => {

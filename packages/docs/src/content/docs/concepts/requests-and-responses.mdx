@@ -101,7 +101,11 @@ Headers are separate because SDKs handle them differently from request arguments
 | `contents` | One `Content` entry per media type, sorted. |
 | `json` | The preferred JSON content: `application/json`, or the first `+json` media type. |
 
-Each `Content` exposes `media_type`, `is_json`, `description`, and `ty`. Every media type is typed, so plugins that support `multipart/form-data` or binary payloads can inspect their schemas. `method.request()` only uses the JSON content and types a non-JSON body as `unknown`.
+Each `Content` exposes `media_type`, `is_json`, `description`, and `ty`. A native plugin can also read a property's `encoding.contentType` through `part_content_type(name)`. Every media type is typed, so plugins that support `multipart/form-data` or binary payloads can inspect their schemas. `method.request()` only uses the JSON content and types a non-JSON body as `unknown`.
+
+## Security
+
+For a native plugin, `method.security()` gives the operation's security alternatives or the inherited document-level alternatives. Each alternative maps scheme names to scopes. `forge.security_scheme(name)` resolves the HTTP transport of a supported scheme.
 
 ## Responses and errors
 

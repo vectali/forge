@@ -58,9 +58,9 @@ fn flags_are_required() {
 
 #[test]
 fn unknown_target() {
-    let err = failure(generate(&["--input", "-", "--target", "go", "--out", "sdk"], SPEC));
-    assert!(err.contains("invalid value 'go'"), "{err}");
-    assert!(err.contains("possible values: ts, capnweb"), "{err}");
+    let err = failure(generate(&["--input", "-", "--target", "unknown", "--out", "sdk"], SPEC));
+    assert!(err.contains("invalid value 'unknown'"), "{err}");
+    assert!(err.contains("possible values: ts, go, capnweb"), "{err}");
 }
 
 #[test]
@@ -101,6 +101,39 @@ fn ts() {
     assert!(
         client.contains("get(request?: GetRequest, options?: RequestOptions): Promise<GetResponse>;"),
         "{client}"
+    );
+    std::fs::remove_dir_all(&out).unwrap();
+}
+
+#[test]
+fn go() {
+    let out = std::env::temp_dir().join(format!("forge-cli-go-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let result = generate(
+        &[
+            "--input",
+            "-",
+            "--target",
+            "go",
+            "--go-module",
+            "example.com/pets",
+            "--go-package",
+            "pets",
+            "--out",
+            out.to_str().unwrap(),
+        ],
+        SPEC,
+    );
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert_eq!(
+        std::fs::read_to_string(out.join("go.mod")).unwrap(),
+        "module example.com/pets\n\ngo 1.23.0\n"
+    );
+    let service = std::fs::read_to_string(out.join("resource_a_service.go")).unwrap();
+    assert!(service.contains("package pets\n"), "{service}");
+    assert!(
+        service.contains("func (c *AService) Get(ctx context.Context) error"),
+        "{service}"
     );
     std::fs::remove_dir_all(&out).unwrap();
 }

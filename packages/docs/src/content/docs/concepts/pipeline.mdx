@@ -69,7 +69,7 @@ A plugin never runs on a document that has errors. If linking reports any errors
 
 Forge calls the plugin's `generate` function **once** with the complete model and receives all output files. The plugin walks the model as needed: `forge.groups` contains every group depth first, starting with the root, and each group exposes its methods, models, and parent.
 
-A WebAssembly plugin runs in a fresh instance on a single thread, so no state carries over between runs. A native Rust plugin can generate groups in parallel, just like the built-in targets do, because the model is safe to share across threads.
+A WebAssembly plugin runs in a fresh instance on a single thread, so no state carries over between runs. A native Rust plugin can generate groups in parallel because the model is safe to share across threads.
 
 ## Write
 
